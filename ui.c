@@ -241,6 +241,7 @@ static void activate(struct server *s,struct item *it){
 	else if(it->act==A_CLOSE){spring_to(&u->shade,0);}
 	else if(it->act==A_NOTE){const struct note *n;if(it->arg<notify_list(&n)){swipe_start(u,n[it->arg].id);swipe_away(u,1);}}
 	else if(it->act==A_SLIDER){}
+	else if(it->act==A_TOGGLE && it->arg==T_TORCH && !toggles[T_TORCH].na){shade_torch(s,!toggles[T_TORCH].on);}
 	else if(it->act==A_TOGGLE && !toggles[it->arg].na){toggles[it->arg].on=!toggles[it->arg].on;u->dirty=true;}
 	schedule_repaint(s,true);
 }
@@ -728,9 +729,10 @@ void ui_init(struct server *s){
 	u->press=wl_event_loop_add_timer(s->loop,press_fire,s);
 	u->child=wl_event_loop_add_signal(s->loop,SIGCHLD,reap,s);
 	call_init(s);
-	char dir[300];int fd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
-	if(fd>=0 && config_dir(dir,sizeof(dir)) && inotify_add_watch(fd,dir,IN_CLOSE_WRITE|IN_MOVED_TO)>=0){u->conf=wl_event_loop_add_fd(s->loop,fd,WL_EVENT_READABLE,conf_changed,s);}
-	if(fd>=0){close(fd);}
+	/* the loop hands the callback this fd (it polls a dup): closing it let another fd take the number */
+	char dir[300];u->conf_fd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
+	if(u->conf_fd>=0 && config_dir(dir,sizeof(dir)) && inotify_add_watch(u->conf_fd,dir,IN_CLOSE_WRITE|IN_MOVED_TO)>=0){u->conf=wl_event_loop_add_fd(s->loop,u->conf_fd,WL_EVENT_READABLE,conf_changed,s);}
+	else if(u->conf_fd>=0){close(u->conf_fd);u->conf_fd=-1;}
 	shade_init(s);
 	pmenu_init(s);
 	if(glGetError()!=GL_NO_ERROR){fprintf(stderr,"yamashell: ui setup GL error\n");}
@@ -743,6 +745,7 @@ void ui_finish(struct server *s){
 	wl_event_source_remove(u->clock);wl_event_source_remove(u->hold);wl_event_source_remove(u->press);
 	wl_event_source_remove(u->child);
 	if(u->conf){wl_event_source_remove(u->conf);}
+	if(u->conf_fd>=0){close(u->conf_fd);}
 	status_finish(u);
 	shade_finish(u);
 	pmenu_finish(u);

@@ -5,12 +5,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <linux/input.h>
 #include "ui.h"
 #include "../charging/state.h"
 
 struct toggle toggles[]={{"WLAN",0xe648,false,true},{"Bluetooth",0xe1a9,false,true},{"Silent",0xe04f,false,false},{"Torch",0xe3e7,false,false}};
 #define NTOGGLES (int)(sizeof(toggles)/sizeof(*toggles))
+#define TORCH_LED "/sys/class/leds/e6:white:torch/brightness"
+#define TORCH_MS (15*60*1000)
 
 static const struct note *toast_note(struct ui *u){
 	const struct note *n;int count=notify_list(&n);
@@ -313,13 +317,33 @@ void shade_draw_swipe(struct ui *u,struct layer *dyn){
 	}
 }
 
+static bool torch_write(bool on){
+	int fd=open(TORCH_LED,O_WRONLY|O_CLOEXEC);
+	if(fd<0){return false;}
+	bool ok=write(fd,on ? "1\n" : "0\n",2)==2;
+	close(fd);
+	return ok;
+}
+
+void shade_torch(struct server *s,bool on){
+	if(!torch_write(on)){on=false;}
+	toggles[T_TORCH].on=on;s->ui->dirty=true;
+	wl_event_source_timer_update(s->ui->torch_off,on ? TORCH_MS : 0);
+	schedule_repaint(s,true);
+}
+
+static int torch_timeout(void *data){shade_torch(data,false);return 0;}
+
 void shade_init(struct server *s){
 	s->ui->toast_hide=wl_event_loop_add_timer(s->loop,toast_timeout,s);
 	s->ui->osd_hide=wl_event_loop_add_timer(s->loop,osd_timeout,s);
+	s->ui->torch_off=wl_event_loop_add_timer(s->loop,torch_timeout,s);
+	toggles[T_TORCH].na=access(TORCH_LED,W_OK)!=0;
 	notify_init(s);
 }
 
 void shade_finish(struct ui *u){
-	wl_event_source_remove(u->toast_hide);wl_event_source_remove(u->osd_hide);
+	if(toggles[T_TORCH].on){torch_write(false);toggles[T_TORCH].on=false;}
+	wl_event_source_remove(u->toast_hide);wl_event_source_remove(u->osd_hide);wl_event_source_remove(u->torch_off);
 	notify_finish();
 }

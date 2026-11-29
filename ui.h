@@ -66,10 +66,10 @@ struct ui{
 	struct spring lift,gap,dim;
 	float dock[4]; /* the home bar: x, y, w, h; dragging it pulls the app menu */
 	struct scroll apps_scroll,notes_scroll;float scroll_from,list_top,list_bottom; /* list_* = the shade's notes window */
-	int focus,gesture,last_minute,held_key,uevent_fd,udc_fd;
+	int focus,gesture,last_minute,held_key,uevent_fd,udc_fd,conf_fd;
 	double x0,y0,x,y,vel;
 	uint32_t anim_time,move_time;
-	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide;
+	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide,*torch_off;
 	char lang[12];bool lang_shown;
 	struct spring sym;int sym_focus;
 	struct spring osd;int osd_value;
@@ -85,6 +85,7 @@ struct ui{
 };
 
 extern struct toggle toggles[];
+#define T_TORCH 3
 /* Material Icons code points, system pictograms only: apps bring their own icons */
 #define I_USB 0xe1e0
 #define I_DATA 0xe8d5 /* swap_vert, mobile data up */
@@ -148,6 +149,7 @@ bool symbols_key(struct server *s,uint32_t key,uint32_t state);
 bool symbols_touch(struct server *s,double x,double y);
 void symbols_draw(struct ui *u,struct layer *dyn);
 void shade_init(struct server *s);
+void shade_torch(struct server *s,bool on);
 void shade_finish(struct ui *u);
 /* powermenu.c */
 bool pmenu_key(struct server *s,uint32_t key,uint32_t state);
