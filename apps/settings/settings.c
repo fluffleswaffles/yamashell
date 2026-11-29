@@ -22,6 +22,7 @@
 #include "apps.h"
 #include "sysinfo.h"
 #include "field.h"
+#include "devmenu.h"
 
 #define TOP 76 /* the large title above the list, the header on a page */
 #define ROW 70
@@ -58,7 +59,7 @@ static const struct{const char *conf,*title;}switches[]={{"sym","Sym"},{"shift_s
 #define NKBDS (int)(sizeof(kbds)/sizeof(*kbds))
 #define NSWITCHES (int)(sizeof(switches)/sizeof(*switches))
 static int kbd_pick,switch_pick,is_e6=-1;
-static bool sticky=true,aod,sim_page,apn_editing;
+static bool sticky=true,aod,sim_page,dev_page,apn_editing;
 static char apn[101];
 static struct field apn_field;
 
@@ -324,7 +325,8 @@ static void header(float ox,float top,const char *title,bool front){
 	if(front){hit(H_BACK,0,ox,top,64,TOP);}
 }
 
-static void draw_about(float ox,float y){
+#define C_DEV 18
+static void draw_about(float ox,float y,bool front){
 	float h=DEVICE+24;
 	if(device){bitmap(ox+8,y,PX(DEVICE),PX(DEVICE),device,1);}
 	text(F_LIGHT,ox+DEVICE+20,y+DEVICE/2.f-8,model,24,C_WHITE,1,0);
@@ -339,8 +341,15 @@ static void draw_about(float ox,float y){
 			fill(ox+76,y+ROW-9,w,4,2,C_TRACK,C_TRACK,1);
 			fill(ox+76,y+ROW-9,w*clampf(r->bar,0,1),4,2,C_ACCENT,C_ACCENT2,1);
 		}
-		if(i<ninfos-1){separator(ox+76,y+ROW-1,ox+app_w);}
+		separator(ox+76,y+ROW-1,ox+app_w);
 	}
+	if(front){
+		if(pressed==C_DEV){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+		hit(H_CHOICE,C_DEV,ox,y,app_w,ROW);
+	}
+	row(ox,y,0xe868,"Developer menu","Live sensor readings",1);
+	icon(ox+app_w-30,y+ROW/2.f,0xe5cc,24,C_WHITE,.5f);
+	y+=ROW;
 	pagel.max=fmaxf(0,y+pagel.x+12-app_h);
 }
 
@@ -401,7 +410,7 @@ static void draw_page(float ox,bool front){
 	header(ox,top,s->title,front);
 	if(s->kind==K_WALLS){draw_walls(ox,y,front);return;}
 	if(s->kind==K_APPS){draw_apps(ox,y,front);return;}
-	if(s->kind==K_ABOUT){draw_about(ox,y);return;}
+	if(s->kind==K_ABOUT){draw_about(ox,y,front);return;}
 	if(s->kind==K_KEYBOARD){draw_keyboard(ox,y,front);return;}
 	if(s->kind==K_LOCK){draw_lock(ox,y+20,front);return;}
 	if(s->level>=0){
@@ -534,9 +543,10 @@ void app_draw(void){
 		draw_page(px-app_w*.3f*sub.x,on_page);
 		fill(px,0,dx-px,app_h,0,0,0,.5f*clampf(sub.x,0,1));
 	}
-	if((detail>=0 || picking>=0 || sim_page) && dx<app_w){
+	if((detail>=0 || picking>=0 || sim_page || dev_page) && dx<app_w){
 		clip(dx,0,app_w,app_h);background();
-		if(sim_page){draw_sim(dx,is_open(&sub));}
+		if(dev_page){header(dx,0,"Developer menu",is_open(&sub));dev_draw(dx,TOP);}
+		else if(sim_page){draw_sim(dx,is_open(&sub));}
 		else if(detail>=0){draw_detail(dx,is_open(&sub));}
 		else{draw_picker(dx,is_open(&sub));}
 	}
@@ -567,7 +577,11 @@ bool app_step(float dt){
 	}
 	if(gesture!=G_SCROLL){scroll_step(&list,dt);scroll_step(&pagel,dt);scroll_step(&subl,dt);m|=scroll_moving(&list) || scroll_moving(&pagel) || scroll_moving(&subl);}
 
-	if(!is_open(&sub) && !spring_moving(&sub)){picking=-1;sim_page=false;apn_editing=false;}
+	if(dev_page){m|=dev_step(dt);}
+	if(!is_open(&sub) && !spring_moving(&sub)){
+		picking=-1;sim_page=false;apn_editing=false;
+		if(dev_page){dev_close();dev_page=false;}
+	}
 	if(!is_open(&sub) && !spring_moving(&sub) && detail>=0){detail=-1;subl=(struct scroll){0};app_forget(detail_icon);free(detail_icon);detail_icon=NULL;}
 	if(!is_open(&slide) && !spring_moving(&slide)){page=-1;}
 	if(press.x==0 && !spring_moving(&press)){pressed=-1;}
@@ -619,6 +633,7 @@ static void launch(const char *exec){
 static void back(void){
 	if(apn_editing){apn_done(false);return;}
 	if(sim_page && is_open(&sub)){spring_to(&sub,0);focus=keys ? 1 : -1;return;}
+	if(dev_page && is_open(&sub)){spring_to(&sub,0);focus=-1;return;}
 	if(is_open(&sub)){spring_to(&sub,0);focus=keys ? detail+1 : -1;return;}
 	if(!is_open(&slide)){app_quit();return;}
 	spring_to(&slide,0);
@@ -648,6 +663,7 @@ static void activate(struct hit *h){
 	else if(h->act==H_CHOICE && h->arg==17){apn[0]=0;config_get("apn",apn,sizeof(apn));field_init(&apn_field,apn,sizeof(apn),false);apn_editing=true;}
 	else if(h->act==H_CHOICE && h->arg==15){sim_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};}
 	else if(h->act==H_CHOICE && h->arg==C_AOD){aod_toggle();}
+	else if(h->act==H_CHOICE && h->arg==C_DEV){dev_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};dev_open();}
 	else if(h->act==H_CHOICE && h->arg==12){sticky=!sticky;config_set("sticky_keys",sticky ? "on" : "off");}
 	else if(h->act==H_CHOICE && h->arg<8){kbd_pick=h->arg;config_set("keyboard",kbds[kbd_pick].conf);}
 	else if(h->act==H_CHOICE){switch_pick=h->arg-8;config_set("layout_switch",switches[switch_pick].conf);}
@@ -735,5 +751,7 @@ void app_touch(int state,double x,double y){
 
 int main(void){
 	signal(SIGCHLD,SIG_IGN); /* launched apps are never waited for */
-	return app_run("Settings","yamashell-settings");
+	int ret=app_run("Settings","yamashell-settings");
+	dev_close();
+	return ret;
 }

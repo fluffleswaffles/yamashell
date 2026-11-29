@@ -62,6 +62,7 @@ static int poll_call(void *data){
 	u->call_id=id;u->call_state=id ? state : 0;u->call_incoming=id && incoming;u->call_answered=id && (state==7 || state==8);
 	bool shown=id!=0;
 	if(shown){power_pointer(s);}
+	proximity_enable(s,shown && !ringing(u));
 	if(shown!=u->call_shown){
 		u->call_shown=shown;u->dirty=true;schedule_repaint(s,true);
 		spring_to(&u->call_show,shown ? 1 : 0);

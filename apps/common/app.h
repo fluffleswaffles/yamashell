@@ -41,6 +41,7 @@ bool app_caret(void);
 void app_offset(float x,float y);
 void app_view(float x0,float y0,float x1,float y1);
 void app_quit(void);
+bool app_focused(void);
 bool app_hardware_keyboard(void);
 float keyboard_height(void);
 void keyboard_draw(bool numeric);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* screen-off idle keeps input, USB and the watchdogs alive.
- * with aod on, off is the lock screen kept dark on the lowest light instead, redrawn once a minute */
+ * with aod on, off is the lock screen kept dark on the lowest light instead, redrawn once a minute.
+ * in a call the proximity sensor (proximity.c) darkens the screen at the ear without locking it,
+ * and the cheek's touches and keys are dropped until it comes away */
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -11,15 +13,17 @@
 #include "yamashell.h"
 #include "config.h"
 
+#define POWER_HOLD_MS 2000
+
 struct power{
 	struct server *server;
-	struct wl_event_source *timer;
+	struct wl_event_source *timer, *hold;
 	const char *screen, *keyboard;
 	uint32_t activity, key_activity, dim_ms, off_ms, key_ms;
 	unsigned char swallowed[KEY_MAX+1];
 	unsigned touch_mask;
 	int brightness, key_brightness, screen_value, key_value;
-	bool asleep, dimmed, aod_on, aod;
+	bool asleep, dimmed, aod_on, aod, power_held, near;
 };
 
 static int read_value(const char *path){
@@ -89,6 +93,7 @@ static void sync_brightness(struct power *p){
 static void wake(struct power *p){
 	bool was_asleep=p->asleep;
 	p->activity=milliseconds();
+	if(p->near && !p->asleep && !p->aod){arm(p);return;}
 	p->dimmed=false;
 	write_value(p->screen, p->brightness, &p->screen_value);
 	p->asleep=false;
@@ -104,6 +109,7 @@ void power_sleep(struct server *s){
 	if(!p || p->asleep || p->aod){return;}
 	sync_brightness(p);
 
+	ui_power_menu(s,false);
 	ui_lock(s);ui_aod(s,p->aod_on);
 	if(s->ui){renderer_frame(s);}
 	if(p->aod_on && write_value(p->screen, dim_value(p), &p->screen_value)){
@@ -129,23 +135,59 @@ static int tick(void *data){
 	uint32_t now=milliseconds(), elapsed=now-p->activity;
 	if(s->npressed || s->ntouches || p->touch_mask){p->activity=now;elapsed=0;}
 	sync_brightness(p);
-	if(!p->asleep && !p->aod && p->off_ms && elapsed>=p->off_ms){power_sleep(s);}
-	else if(!p->asleep && !p->aod && !p->dimmed && p->dim_ms && elapsed>=p->dim_ms){p->dimmed=write_value(p->screen, dim_value(p), &p->screen_value);}
+	bool idle=!p->asleep && !p->aod && !p->near;
+	if(idle && p->off_ms && elapsed>=p->off_ms){power_sleep(s);}
+	else if(idle && !p->dimmed && p->dim_ms && elapsed>=p->dim_ms){p->dimmed=write_value(p->screen, dim_value(p), &p->screen_value);}
 	if(p->key_ms && now-p->key_activity>=p->key_ms){write_value(p->keyboard, 0, &p->key_value);}
 	arm(p);
 	return 0;
 }
 
+static int hold_fire(void *data){
+	struct power *p=data;
+	p->power_held=false;
+	ui_power_menu(p->server, true);
+	return 0;
+}
+
+void power_proximity(struct server *s, bool near){
+	struct power *p=s->power;
+	if(!p || near==p->near){return;}
+	p->near=near;
+	fprintf(stderr, "yamashell: proximity %s\n", near ? "near" : "far");
+	if(p->asleep || p->aod){return;} /* put to sleep by hand: stays asleep */
+	if(near){
+		sync_brightness(p);
+		write_value(p->screen, 0, &p->screen_value);
+		write_value(p->keyboard, 0, &p->key_value);
+	}
+	else{wake(p);}
+}
+
 bool power_key(struct server *s, uint32_t key, uint32_t state){
 	struct power *p=s->power;
 	if(!p || key>KEY_MAX){return false;}
+	if(p->near && !p->asleep && key!=KEY_POWER && key!=KEY_VOLUMEUP && key!=KEY_VOLUMEDOWN){
+		if(state){p->swallowed[key]=1;}else{p->swallowed[key]=0;}
+		return true;
+	}
+
+	if(key==KEY_POWER && !state && p->power_held){
+		p->power_held=false;p->swallowed[key]=0;
+		wl_event_source_timer_update(p->hold, 0);
+		if(ui_power_menu_open(s)){ui_power_menu(s, false);}else{power_sleep(s);}
+		return true;
+	}
 	if(!state && p->swallowed[key]){p->swallowed[key]=0;return true;}
 
 	if(key==KEY_SCREENLOCK && state && ui_locked(s)){p->swallowed[key]=1;wake(p);ui_unlock(s);return true;}
 	if(key==KEY_POWER || key==KEY_SLEEP || key==KEY_SCREENLOCK){
 		if(state){
+			bool was_off=p->asleep || p->aod;
 			p->swallowed[key]=1;
-			if(p->asleep || p->aod){wake(p);}else{power_sleep(s);}
+			wake(p);
+			if(!was_off && key==KEY_POWER){p->power_held=true;wl_event_source_timer_update(p->hold, POWER_HOLD_MS);}
+			else if(!was_off){power_sleep(s);}
 		}
 		return true;
 	}
@@ -163,6 +205,7 @@ bool power_key(struct server *s, uint32_t key, uint32_t state){
 bool power_touch(struct server *s, int id, int state){
 	struct power *p=s->power;
 	if(!p || id<0 || id>=16){return false;}
+	if(p->near && !p->asleep){return true;} /* the cheek on the touchscreen */
 	unsigned bit=1u<<id;
 	if(state==1 && (p->asleep || p->aod || p->touch_mask)){p->touch_mask|=bit;}
 	bool consume=p->touch_mask&bit;
@@ -199,7 +242,11 @@ void power_init(struct server *s){
 	p->key_ms=timeout_ms("YAMASHELL_KEYLIGHT_SECONDS", 5);
 	p->activity=p->key_activity=milliseconds();
 	p->timer=wl_event_loop_add_timer(s->loop, tick, p);
-	if(!p->timer){free(p);return;}
+	p->hold=wl_event_loop_add_timer(s->loop, hold_fire, p);
+	if(!p->timer || !p->hold){
+		if(p->timer){wl_event_source_remove(p->timer);}
+		free(p);return;
+	}
 	s->power=p;
 	write_value(p->keyboard, 0, &p->key_value);
 	power_settings(s);
@@ -217,7 +264,7 @@ void power_settings(struct server *s){
 void power_finish(struct server *s){
 	struct power *p=s->power;
 	if(!p){return;}
-	wl_event_source_remove(p->timer);
+	wl_event_source_remove(p->timer);wl_event_source_remove(p->hold);
 	write_value(p->screen, p->brightness, &p->screen_value);
 	write_value(p->keyboard, 0, &p->key_value);
 	s->power=NULL;

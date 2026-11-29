@@ -95,6 +95,8 @@ bool power_asleep(struct server *s);
 bool power_key(struct server *s, uint32_t key, uint32_t state);
 bool power_touch(struct server *s, int id, int state);
 bool power_pointer(struct server *s);
+void power_proximity(struct server *s, bool near);
+void proximity_enable(struct server *s, bool on);
 void schedule_repaint(struct server *s, bool dirty);
 void surface_apply(struct surface *v);
 bool surface_synced(struct surface *v);
@@ -154,6 +156,8 @@ void ui_aod(struct server *s, bool on);
 
 void ui_language(struct server *s);
 void ui_symbols(struct server *s);
+void ui_power_menu(struct server *s, bool on);
+bool ui_power_menu_open(struct server *s);
 bool renderer_init(struct server *s);
 bool renderer_upload(struct surface *v, struct wl_shm_buffer *buffer, struct rect r, bool fresh, bool opaque);
 /* the texture is bound when the buffer is made */

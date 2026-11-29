@@ -67,6 +67,7 @@ uint32_t app_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return
 void app_redraw(void){a.redraw=true;}
 bool app_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500 && !modal_shown();}
 void app_quit(void){a.quit=true;}
+bool app_focused(void){return a.focused;}
 __attribute__((weak)) void app_text(const char *utf8){(void)utf8;}
 
 /* drawing */

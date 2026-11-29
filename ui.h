@@ -28,6 +28,7 @@
 #define TOAST_MS 4000
 #define OSD_MS 1500 /* the volume plate */
 #define MAX_TASKS 16
+#define PM_ENTRIES 2 /* power menu actions */
 
 /* L_APPS and L_NOTES scroll; their items belong to the app menu and the shade */
 enum{L_HOME,L_MENU,L_APPS,L_SHADE,L_NOTES,L_SHADE_TOP,L_TOAST,L_LOCK,L_STATUS,L_COUNT};
@@ -80,6 +81,7 @@ struct ui{
 	double call_touch_x,call_touch_y;
 	char caller[24];
 	char wall_conf[300]; /* the config wallpaper line the texture was made from */
+	struct spring pmenu,pmenu_knob[PM_ENTRIES];int pmenu_focus,pmenu_busy,pmenu_drag;float pmenu_grab,pmenu_vel;uint32_t pmenu_time;struct wl_event_source *pmenu_go;
 };
 
 extern struct toggle toggles[];
@@ -147,6 +149,14 @@ bool symbols_touch(struct server *s,double x,double y);
 void symbols_draw(struct ui *u,struct layer *dyn);
 void shade_init(struct server *s);
 void shade_finish(struct ui *u);
+/* powermenu.c */
+bool pmenu_key(struct server *s,uint32_t key,uint32_t state);
+bool pmenu_touch(struct server *s,double x,double y,int state);
+void pmenu_draw(struct ui *u,struct layer *dyn);
+void pmenu_step(struct ui *u,float dt);
+bool pmenu_moving(struct ui *u);
+void pmenu_init(struct server *s);
+void pmenu_finish(struct ui *u);
 /* lock.c */
 void lock_build(struct ui *u,const char *hm,const char *date,int minute);
 void lock_step(struct ui *u,float dt);
