@@ -43,8 +43,9 @@ struct surface{
 	struct rect opaque_region;
 	bool rgb565, vc;
 	bool mapped, opaque, configured, acked, cursor;
+	bool activated;
 	bool subsurface, sync, cached, position_pending, place_pending, above;
-	uint32_t configure_serial;
+	uint32_t configure_serial, configure_base;
 };
 struct input_resource{
 	struct server *server;
@@ -103,6 +104,7 @@ bool surface_synced(struct surface *v);
 bool surface_visible(struct surface *v);
 void surface_focus(struct surface *v);
 void surface_focus_next(struct server *s);
+void surface_activate(struct server *s, bool on);
 void surface_restack(struct surface *v,struct surface *sibling,bool above);
 void surface_position(struct surface *v, int64_t *x, int64_t *y);
 void shell_init(struct server *s);

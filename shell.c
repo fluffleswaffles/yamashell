@@ -89,7 +89,8 @@ static void geometry(struct wl_client *c, struct wl_resource *r, int32_t x,int32
 
 static void ack(struct wl_client *c, struct wl_resource *r, uint32_t serial){
 	(void)c;struct surface *v=wl_resource_get_user_data(r); if(!v){return;}
-	if(serial!=v->configure_serial){wl_resource_post_error(r,XDG_SURFACE_ERROR_INVALID_SERIAL,"unknown configure serial");return;}
+	/* any configure sent since mapping: a client may ack an older one that crossed a newer one */
+	if(serial-v->configure_base>v->configure_serial-v->configure_base){wl_resource_post_error(r,XDG_SURFACE_ERROR_INVALID_SERIAL,"unknown configure serial");return;}
 	v->acked=true;
 }
 

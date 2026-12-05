@@ -4,6 +4,7 @@
 #include <linux/input.h>
 #include "app.h"
 #include "config.h"
+#include "haptics.h"
 
 static double down_x,down_y;
 static bool shift;
@@ -44,6 +45,7 @@ bool keyboard_touch(int state,double x,double y,bool numeric){
 	if(!keyboard_height()){return false;}
 	if(state==T_DOWN){down_x=x;down_y=y;}
 	if(down_y<app_h-keyboard_height()){return false;}
+	if(state==T_DOWN){haptics_play(HAPTIC_TICK);}
 	if(state!=T_UP){return true;}
 	if(x<0 || fabs(x-down_x)>16 || fabs(y-down_y)>16){return true;}
 	int r=(down_y-(app_h-keyboard_height()))/40;if(r<0 || r>3){return true;}

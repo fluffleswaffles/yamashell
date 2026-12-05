@@ -1,6 +1,6 @@
 # yamashell assets
 
-Installed to `/usr/share/yamashell/` by `linux/kernel/build-vc.sh`. The fonts and the wallpaper can be replaced at runtime with an environment variable.
+Installed to `/usr/share/yamashell/` by `megabuild.sh`. The fonts and the wallpaper can be replaced at runtime with an environment variable.
 
 | File | Variable | Source | License |
 | --- | --- | --- | --- |
@@ -12,4 +12,4 @@ Icons are looked up by Unicode code point (the font has no glyph names); the cod
 
 `applications/Alacritty.desktop` overrides the stock entry: alacritty shows as "Terminal" (the app marked `TerminalEmulator` goes on the home screen). Its icon is the stock scalable one from the alacritty package. The font size and the renderer come from `/etc/alacritty/alacritty.toml` (`linux/initramfs/alacritty.toml` in the e6-linux tree).
 
-`wallpapers/` is listed by the settings app next to whichever file is the default wallpaper (`wallpaper.jpg`, or `YAMASHELL_WALLPAPER`'s directory); any JPEG or PNG put there shows up in Settings > Wallpapers.
+`wallpapers/` is listed by the settings app next to whichever file is the default wallpaper (`wallpaper.jpg`, or `YAMASHELL_WALLPAPER`'s directory); any JPEG or PNG put there shows up in Settings > Style > Wallpapers.

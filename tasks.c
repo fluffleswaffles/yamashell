@@ -2,6 +2,7 @@
 /* running apps: a card per window with its live picture, swiped through and thrown away. emmgee can still suck a fart*/
 #define _GNU_SOURCE
 #include "ui.h"
+#include "haptics.h"
 
 /* state */
 static bool closing(struct ui *u,pid_t pid){
@@ -86,6 +87,7 @@ void task_dismiss(struct server *s,int i){
 	struct ui *u=s->ui;struct surface *list[MAX_TASKS];
 	if(u->fly_i>=0 || i<0 || i>=task_list(s,list)){return;}
 	u->fly_i=i;u->fly_pid=window_pid(list[i]);
+	if(i!=u->task_lift){haptics_play(HAPTIC_CLICK);}
 	if(i==u->task_lift){u->fly.x=fminf(u->lift.x,0);u->fly.v=fminf(u->lift.v,-1600);u->task_lift=-1;}
 	u->lift=(struct spring){0,0,0};
 	schedule_repaint(s,true);
@@ -138,12 +140,12 @@ void draw_tasks(struct server *s){
 		for(int i=0;i<n;i++){
 			if((i==top)!=pass){continue;}
 			float x,y,w,h,a=card_alpha(u,i);card(u,i,&x,&y,&w,&h);
-			if(u->keys && i==u->task_focus){rect(l,x-5,y-5,w+10,h+10,14,rgb(0x3cb2ff,.9f*a),rgb(0x0b72c9,.9f*a));}
+			if(u->keys && i==u->task_focus){rect(l,x-5,y-5,w+10,h+10,14,rgb(theme_accent,.9f*a),rgb(theme_accent2,.9f*a));}
 			rect(l,x-1,y-1,w+2,h+2,10,white(.25f*a),white(.25f*a));
 			fit_text(u,F_TEXT,task_name(u,list[i]),16,w,name,sizeof(name));
 			text(u,l,F_TEXT,x+w/2,y-12,name,16,white(.9f*a),1);
 		}
-		draw_dynamic(u,l);l->n=0;
+		ui_atlas_upload(u);draw_dynamic(u,l);l->n=0;
 		end(s);
 		for(int i=0;i<n;i++){
 			if((i==top)!=pass){continue;}

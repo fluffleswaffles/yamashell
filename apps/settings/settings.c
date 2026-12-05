@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* yamashell-settings: a list of sections, each opens a page that slides in from the right.
  * display and sounds carry the brightness / volume sliders (level.c, the same as the shade's),
+ * style has the wallpapers and color accent tabs, language has the keyboard and system language tabs,
  * wallpapers picks the home screen picture (the shell reloads it when config.c's file changes),
  * apps lists the menu's apps with a page for each, about phone shows sysinfo.c's view of the hardware,
  * the other sections are placeholders for later */
@@ -18,6 +19,7 @@
 #include "app.h"
 #include "level.h"
 #include "config.h"
+#include "haptics.h"
 #include "image.h"
 #include "apps.h"
 #include "sysinfo.h"
@@ -36,40 +38,46 @@
 #define DEVICE 150
 #define INFOS 24
 
-enum{K_NONE,K_WALLS,K_APPS,K_ABOUT,K_KEYBOARD,K_DISPLAY,K_LOCK};
+enum{K_NONE,K_STYLE,K_APPS,K_ABOUT,K_LANGUAGE,K_DISPLAY,K_LOCK,K_SOUND};
 struct section{const char *title,*sub;uint32_t icon;int level,kind;struct{const char *title;uint32_t icon;}rows[4];};
 static const struct section sections[]={
 	{"Connections","Wi-Fi, Bluetooth, SIM",0xe63e,-1,K_NONE,{{"Wi-Fi",0xe63e},{"Bluetooth",0xe1a7},{"SIM",0xe32b}}},
-	{"Sounds and vibration","Volume, vibration",0xe050,LEVEL_VOLUME,K_NONE,{{"Vibration",0xe62d}}},
+	{"Sounds and vibration","Volume, vibration",0xe050,LEVEL_VOLUME,K_SOUND,{{0}}},
 	{"Notifications","App notifications",0xe7f4,-1,K_NONE,{{0}}},
 	{"Display","Brightness, screen timeout",0xe1ac,LEVEL_BRIGHTNESS,K_DISPLAY,{{0}}},
-	{"Wallpapers","Home screen picture",0xe1bc,-1,K_WALLS,{{0}}},
-	{"Keyboard","Layout, language, one-touch keys",0xe312,-1,K_KEYBOARD,{{0}}},
+	{"Style","Wallpapers, color accent",0xe40a,-1,K_STYLE,{{0}}},
+	{"Language","Keyboard, system language",0xe894,-1,K_LANGUAGE,{{0}}},
 	{"Lock screen","Always-on display",0xe897,-1,K_LOCK,{{0}}},
 	{"Security","Passwords, encryption",0xe32a,-1,K_NONE,{{0}}},
 	{"Apps","Installed apps",0xe5c3,-1,K_APPS,{{0}}},
 	{"About phone","Model, Linux version",0xe88e,-1,K_ABOUT,{{0}}},
 };
 #define NSECTIONS (int)(sizeof(sections)/sizeof(*sections))
+static const struct{const char *title,*sub;uint32_t icon;}style_rows[]={
+	{"Wallpapers","Home screen picture",0xe1bc},{"Color accent","Shell and app colors",0xe40a},
+};
+static const struct{const char *title,*sub;uint32_t icon;}language_rows[]={
+	{"Keyboard","Layouts and one-touch keys",0xe312},{"Language","System language",0xe894},
+};
+enum{CAT_NONE,CAT_STYLE_WALLPAPERS,CAT_STYLE_ACCENT,CAT_LANG_KEYBOARD,CAT_LANG_LANGUAGE};
 
 static const struct{const char *conf,*title,*sub;bool two;}kbds[]={
 	{"ru","Russian","Cyrillic and Latin",true},{"en","English","International",false},{"fi","Finnish / Swedish","Latin with Ö Ä Å",false},
 };
 static const struct{const char *conf,*title;}switches[]={{"sym","Sym"},{"shift_sym","Shift + Sym"}};
+static const struct{const char *conf,*title,*sub;}langs[]={
+	{"en","English","English (United States)"},
+};
 #define NKBDS (int)(sizeof(kbds)/sizeof(*kbds))
 #define NSWITCHES (int)(sizeof(switches)/sizeof(*switches))
-static int kbd_pick,switch_pick,is_e6=-1;
-static bool sticky=true,aod,sim_page,dev_page,apn_editing;
+#define NLANGS (int)(sizeof(langs)/sizeof(*langs))
+static int kbd_pick,switch_pick,lang_pick,accent_pick,category=CAT_NONE,is_e6=-1;
+static bool sticky=true,aod,vibra,touch_vibra,sim_page,dev_page,apn_editing;
 static char apn[101];
 static struct field apn_field;
 
-static bool section_shown(int i){
-	if(is_e6<0){is_e6=!strcmp(config_device(),"e6");}
-	return sections[i].kind!=K_KEYBOARD || is_e6;
-}
-
 /* what a touch or OK hits on the screen in front, rebuilt with every frame */
-enum{H_OPEN,H_BACK,H_SLIDER,H_WALL,H_APP,H_LAUNCH,H_CHOICE,H_KEY,H_PICK};
+enum{H_OPEN,H_BACK,H_SLIDER,H_WALL,H_APP,H_LAUNCH,H_CHOICE,H_KEY,H_PICK,H_ACCENT,H_LANG,H_CAT};
 enum{P_CONTACTS,P_MESSAGES,P_DIM,P_SLEEP};
 static const struct{const char *title,*conf,*none;int def,times[7];}pickers[]={
 	{"Contacts key","key_contacts","Nothing",0,{0}},{"Messages key","key_messages","App menu",0,{0}},
@@ -111,7 +119,7 @@ static void hit(int act,int arg,float x,float y,float w,float h){
 		if(!n){return;}
 		hits=n;cap_hits=cap_hits ? cap_hits*2 : 64;
 	}
-	if(keys && nhits==focus && act!=H_BACK){fill(x+4,y+2,w-8,h-4,10,0x144c80,0x08335c,.35f);}
+	if(keys && nhits==focus && act!=H_BACK){fill(x+4,y+2,w-8,h-4,10,C_SELECT,C_SELECT2,.35f);}
 	hits[nhits++]=(struct hit){act,arg,x,y,w,h};
 }
 
@@ -130,14 +138,11 @@ static void separator(float x,float y,float right){fill(x,y,right-x-16,1,0,C_WHI
 
 static void draw_list(float ox,bool front){
 	float y=TOP-list.x;
-	int n=0;
-	for(int i=0;i<NSECTIONS;i++){n+=section_shown(i);}
-	list.max=fmaxf(0,TOP+n*ROW+12-app_h);
+	list.max=fmaxf(0,TOP+NSECTIONS*ROW+12-app_h);
 	text(F_LIGHT,ox+20,y-20,"Settings",34,C_WHITE,1,0);
 	for(int i=0;i<NSECTIONS;i++){
 		const struct section *s=&sections[i];
-		if(!section_shown(i)){continue;}
-		if(front && i==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+		if(front && i==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 		if(front){hit(H_OPEN,i,ox,y,app_w,ROW);}
 		row(ox,y,s->icon,s->title,s->sub,1);
 		if(i<NSECTIONS-1){separator(ox+76,y+ROW-1,ox+app_w);}
@@ -151,7 +156,7 @@ static void slider(float ox,float y,int k,uint32_t cp,bool front){
 
 	if(front && v>=0){hit(H_SLIDER,k,tx-12,y,tw+24,SLIDER_H);}
 	tile(ox+16,y+12,44,cp,a);
-	text(F_TEXT,tx,y+31,k==LEVEL_BRIGHTNESS ? "Brightness" : "Volume",19,C_WHITE,a,0);
+	text(F_TEXT,tx,y+31,k==LEVEL_BRIGHTNESS ? "Brightness" : k==LEVEL_VOLUME ? "Volume" : "Vibration strength",19,C_WHITE,a,0);
 	if(v>=0){snprintf(buf,sizeof(buf),"%d%%",v);}
 	text(F_TEXT,ox+app_w-24,y+31,v>=0 ? buf : "Not available",15,C_WHITE,.65f*a,2);
 	fill(tx,cy-3,tw,6,3,C_TRACK,C_TRACK,a);
@@ -201,7 +206,7 @@ static void load_walls(void){
 	pick=(struct spring){1,0,1};
 }
 
-static void draw_walls(float ox,float y,bool front){
+static float draw_walls(float ox,float y,bool front){
 	for(int i=0;i<nwalls;i++){
 		float x=ox+16+(i%wall_cols())*(thumb_w+GAP),ty=y+(i/wall_cols())*(thumb_h+GAP);
 		if(front){hit(H_WALL,i,x-4,ty-4,thumb_w+8,thumb_h+8);}
@@ -221,12 +226,12 @@ static void draw_walls(float ox,float y,bool front){
 			icon(x+thumb_w-17,ty+thumb_h-17,I_CHECK,(int)(18*clampf(pick.x,0,1.2f))+1,C_WHITE,clampf(pick.x,0,1));
 		}
 	}
-	pagel.max=fmaxf(0,y+pagel.x+(nwalls+wall_cols()-1)/wall_cols()*(thumb_h+GAP)+4-app_h);
+	return y+(nwalls+wall_cols()-1)/wall_cols()*(thumb_h+GAP)+4;
 }
 
 static void choice(float ox,float y,float h,int arg,const char *title,const char *sub,bool on,float a,bool front){
 	if(front && a>=1){
-		if(arg==pressed){fill(ox+6,y+2,app_w-12,h-4,10,0x144c80,0x08335c,.35f*press.x);}
+		if(arg==pressed){fill(ox+6,y+2,app_w-12,h-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 		hit(H_CHOICE,arg,ox,y,app_w,h);
 	}
 	text(F_TEXT,ox+20,sub ? y+31 : y+h/2+7,title,19,C_WHITE,a,0);
@@ -258,13 +263,13 @@ static void picker_row(float ox,float y,int k,bool front){
 	char buf[32];const char *v;
 	if(k<P_DIM){int a=onekey_app(k);v=a>=0 ? apps[a].name : pickers[k].none;}
 	else{time_text(picker_time(k),buf,sizeof(buf));v=buf;}
-	if(front && 16+k==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+	if(front && 16+k==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 	if(front){hit(H_KEY,k,ox,y,app_w,ROW);}
 	text(F_TEXT,ox+20,y+31,pickers[k].title,19,C_WHITE,1,0);
 	text(F_TEXT,ox+20,y+54,v,15,C_WHITE,.65f,0);
 }
 
-static void draw_keyboard(float ox,float y,bool front){
+static float draw_keyboard(float ox,float y,bool front){
 	text(F_TEXT,ox+20,y+6,"Keyboard version",15,C_WHITE,.65f,0);
 	y+=18;
 	for(int i=0;i<NKBDS;i++,y+=ROW){
@@ -290,7 +295,23 @@ static void draw_keyboard(float ox,float y,bool front){
 	picker_row(ox,y,P_CONTACTS,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
 	picker_row(ox,y,P_MESSAGES,front);y+=ROW;
 	text(F_TEXT,ox+20,y+22,"Holding a key keeps its own action",15,C_WHITE,.65f,0);
-	pagel.max=fmaxf(0,y+30+pagel.x+12-app_h);
+	return y+30;
+}
+
+static float draw_language(float ox,float y,bool front){
+	text(F_TEXT,ox+20,y+6,"System language",15,C_WHITE,.65f,0);
+	y+=18;
+	for(int i=0;i<NLANGS;i++,y+=ROW){
+		if(front && pressed==200+i){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
+		if(front){hit(H_LANG,200+i,ox,y,app_w,ROW);}
+		text(F_TEXT,ox+20,y+31,langs[i].title,19,C_WHITE,1,0);
+		text(F_TEXT,ox+20,y+54,langs[i].sub,15,C_WHITE,.65f,0);
+		float cx=ox+app_w-34,cy=y+ROW/2.f;
+		if(i==lang_pick){fill(cx-13,cy-13,26,26,13,C_ACCENT,C_ACCENT2,1);icon(cx,cy,I_CHECK,18,C_WHITE,1);}
+		if(i<NLANGS-1){separator(ox+20,y+ROW-1,ox+app_w);}
+	}
+	text(F_TEXT,ox+20,y+22,"Only English is available for now",15,C_WHITE,.5f,0);
+	return y+30;
 }
 
 #define C_AOD 13
@@ -302,13 +323,46 @@ static void draw_lock(float ox,float y,bool front){
 	pagel.max=fmaxf(0,y+pagel.x+12-app_h);
 }
 
-static void aod_answer(int b){if(b==1){aod=true;config_set("aod","1");}}
+static void aod_answer(int b){if(b==1){aod=true;config_set("aod","1");haptics_play(HAPTIC_ON);}}
 
 static void aod_toggle(void){
 	static const char *const buttons[]={"Cancel","Turn on"};
-	if(aod){aod=false;config_set("aod","0");}
+	if(aod){aod=false;config_set("aod","0");haptics_play(HAPTIC_OFF);}
 	else if(is_e6){modal("Always-on display","The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off.",buttons,2,aod_answer);}
 	else{aod_answer(1);}
+}
+
+#define C_VIBRA 19
+#define C_TOUCH 20
+static void draw_sound(float ox,float y,bool front){
+	slider(ox,y,LEVEL_VIBRA,0xe62d,front);y+=SLIDER_H;
+	separator(ox+16,y-1,ox+app_w);
+	choice(ox,y,ROW,C_VIBRA,"Vibration","Calls and notifications",vibra,1,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
+	choice(ox,y,ROW,C_TOUCH,"Touch vibration","Clicks and textures as you touch and drag",touch_vibra,vibra ? 1 : .42f,front);y+=ROW;
+	pagel.max=fmaxf(0,y+pagel.x+12-app_h);
+}
+
+/* felt either way: off before the switch takes it away, on after it allows it */
+static bool flip(const char *key,bool v){if(v){haptics_play(HAPTIC_OFF);}config_set(key,v ? "0" : "1");haptics_reload();if(!v){haptics_play(HAPTIC_ON);}return !v;}
+
+static void accent_row(float ox,float y,int i,bool front){
+	const struct accent *a=&accents[i];char hex[12];
+	if(front && pressed==100+i){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
+	if(front){hit(H_ACCENT,100+i,ox,y,app_w,ROW);}
+	fill(ox+16,y+13,44,44,14,a->top,a->bottom,1);
+	text(F_TEXT,ox+76,y+31,a->name,19,C_WHITE,1,0);
+	snprintf(hex,sizeof(hex),"#%06X",a->top);
+	text(F_TEXT,ox+76,y+54,hex,15,C_WHITE,.65f,0);
+	float cx=ox+app_w-34,cy=y+ROW/2.f;
+	if(i==accent_pick){fill(cx-13,cy-13,26,26,13,C_ACCENT,C_ACCENT2,1);icon(cx,cy,I_CHECK,18,C_WHITE,1);}
+	if(i<NACCENTS-1){separator(ox+76,y+ROW-1,ox+app_w);}
+}
+
+static float draw_accent(float ox,float y,bool front){
+	text(F_TEXT,ox+20,y+6,"Used across the shell and apps",15,C_WHITE,.65f,0);
+	y+=18;
+	for(int i=0;i<NACCENTS;i++,y+=ROW){accent_row(ox,y,i,front);}
+	return y;
 }
 
 static void draw_display(float ox,float y,bool front){
@@ -323,6 +377,18 @@ static void header(float ox,float top,const char *title,bool front){
 	icon(ox+34,36+top,I_BACK,24,C_WHITE,1);
 	text(F_LIGHT,ox+68,46+top,title,28,C_WHITE,1,0);
 	if(front){hit(H_BACK,0,ox,top,64,TOP);}
+}
+
+static void draw_category_page(float ox,bool front){
+	float top=-subl.x,y=TOP+top;
+	const char *title=category==CAT_STYLE_WALLPAPERS ? "Wallpapers" : category==CAT_STYLE_ACCENT ? "Color accent" :
+		category==CAT_LANG_KEYBOARD ? "Keyboard" : "Language";
+	header(ox,top,title,front);
+	if(category==CAT_STYLE_WALLPAPERS){y=draw_walls(ox,y,front);}
+	else if(category==CAT_STYLE_ACCENT){y=draw_accent(ox,y,front);}
+	else if(category==CAT_LANG_KEYBOARD){y=draw_keyboard(ox,y,front);}
+	else{y=draw_language(ox,y,front);}
+	subl.max=fmaxf(0,y+subl.x+12-app_h);
 }
 
 #define C_DEV 18
@@ -344,7 +410,7 @@ static void draw_about(float ox,float y,bool front){
 		separator(ox+76,y+ROW-1,ox+app_w);
 	}
 	if(front){
-		if(pressed==C_DEV){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+		if(pressed==C_DEV){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 		hit(H_CHOICE,C_DEV,ox,y,app_w,ROW);
 	}
 	row(ox,y,0xe868,"Developer menu","Live sensor readings",1);
@@ -354,7 +420,7 @@ static void draw_about(float ox,float y,bool front){
 }
 
 static void app_row(float ox,float y,int i,bool front){
-	if(front && i==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+	if(front && i==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 	if(front){hit(H_APP,i,ox,y,app_w,ROW);}
 	if(apps[i].icon){bitmap(ox+16,y+13,PX(APP_ICON),PX(APP_ICON),apps[i].icon,1);}
 	else{tile(ox+16,y+13,APP_ICON,0xe5c3,1);}
@@ -404,19 +470,39 @@ static void draw_detail(float ox,bool front){
 	subl.max=fmaxf(0,y+ROW+subl.x+12-app_h);
 }
 
+static float draw_categories(float ox,float y,bool front){
+	bool style=sections[page].kind==K_STYLE;
+	int base=style ? CAT_STYLE_WALLPAPERS : CAT_LANG_KEYBOARD;
+	for(int i=0;i<2;i++,y+=ROW){
+		int arg=base+i;
+		const char *title=style ? style_rows[i].title : language_rows[i].title;
+		const char *sub=style ? style_rows[i].sub : language_rows[i].sub;
+		uint32_t icon=style ? style_rows[i].icon : language_rows[i].icon;
+		if(front && pressed==arg){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
+		if(front){hit(H_CAT,arg,ox,y,app_w,ROW);}
+		row(ox,y,icon,title,sub,1);
+		if(i<1){separator(ox+76,y+ROW-1,ox+app_w);}
+	}
+	return y;
+}
+
 static void draw_page(float ox,bool front){
 	const struct section *s=&sections[page];float top=-pagel.x,y=TOP+top;
 
 	header(ox,top,s->title,front);
-	if(s->kind==K_WALLS){draw_walls(ox,y,front);return;}
+	if(s->kind==K_STYLE || s->kind==K_LANGUAGE){
+		y=draw_categories(ox,y,front);
+		pagel.max=fmaxf(0,y+pagel.x+12-app_h);
+		return;
+	}
 	if(s->kind==K_APPS){draw_apps(ox,y,front);return;}
 	if(s->kind==K_ABOUT){draw_about(ox,y,front);return;}
-	if(s->kind==K_KEYBOARD){draw_keyboard(ox,y,front);return;}
 	if(s->kind==K_LOCK){draw_lock(ox,y+20,front);return;}
 	if(s->level>=0){
 		slider(ox,y,s->level,s->icon,front);
 		y+=SLIDER_H;
 		if(s->kind==K_DISPLAY){draw_display(ox,y,front);return;}
+		if(s->kind==K_SOUND){draw_sound(ox,y,front);return;}
 		if(s->rows[0].title){separator(ox+16,y-1,ox+app_w);}
 	}
 	for(int i=0;i<4 && s->rows[i].title;i++,y+=ROW){
@@ -486,7 +572,7 @@ static void draw_sim(float ox,bool front){
 	else{
 		char a[101]="";config_get("apn",a,sizeof(a));
 		if(front){
-			if(pressed==17){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+			if(pressed==17){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 			hit(H_CHOICE,17,ox,y,app_w,ROW);
 		}
 		text(F_TEXT,ox+20,y+31,"Access point",19,C_WHITE,1,0);
@@ -516,7 +602,7 @@ static void draw_picker(float ox,bool front){
 	y+=ROW-16;
 	for(int i=0;i<napps;i++,y+=ROW){
 		if(y+ROW<=0 || y>=app_h){if(front){hit(H_PICK,i+1,ox,y,app_w,ROW);}continue;}
-		if(front && i+1==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,0x144c80,0x08335c,.35f*press.x);}
+		if(front && i+1==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 		if(front){hit(H_PICK,i+1,ox,y,app_w,ROW);}
 		if(apps[i].icon){bitmap(ox+16,y+13,PX(APP_ICON),PX(APP_ICON),apps[i].icon,1);}
 		else{tile(ox+16,y+13,APP_ICON,0xe5c3,1);}
@@ -543,11 +629,12 @@ void app_draw(void){
 		draw_page(px-app_w*.3f*sub.x,on_page);
 		fill(px,0,dx-px,app_h,0,0,0,.5f*clampf(sub.x,0,1));
 	}
-	if((detail>=0 || picking>=0 || sim_page || dev_page) && dx<app_w){
+	if((detail>=0 || picking>=0 || sim_page || dev_page || category!=CAT_NONE) && dx<app_w){
 		clip(dx,0,app_w,app_h);background();
 		if(dev_page){header(dx,0,"Developer menu",is_open(&sub));dev_draw(dx,TOP);}
 		else if(sim_page){draw_sim(dx,is_open(&sub));}
 		else if(detail>=0){draw_detail(dx,is_open(&sub));}
+		else if(category!=CAT_NONE){draw_category_page(dx,is_open(&sub));}
 		else{draw_picker(dx,is_open(&sub));}
 	}
 }
@@ -558,7 +645,7 @@ bool app_step(float dt){
 	m|=spring_step(&press,dt,900);
 	m|=spring_step(&knob,dt,700);
 	m|=spring_step(&pick,dt,500);
-	if(page>=0 && sections[page].kind==K_WALLS){
+	if(category==CAT_STYLE_WALLPAPERS){
 		bool loaded=false;
 		for(int i=0;i<nwalls;i++){
 			struct wall *w=&walls[i];
@@ -570,6 +657,7 @@ bool app_step(float dt){
 	}
 
 	if(page>=0 && sections[page].level>=0){int k=sections[page].level,v=levels[k];shown[k].to=v<0 ? 0 : (float)v;}
+	if(page>=0 && sections[page].kind==K_SOUND){shown[LEVEL_VIBRA].to=(float)levels[LEVEL_VIBRA];}
 	for(int k=0;k<LEVEL_COUNT;k++){
 
 		if(gesture==G_SLIDER){shown[k].x=shown[k].to;shown[k].v=0;}
@@ -579,7 +667,7 @@ bool app_step(float dt){
 
 	if(dev_page){m|=dev_step(dt);}
 	if(!is_open(&sub) && !spring_moving(&sub)){
-		picking=-1;sim_page=false;apn_editing=false;
+		picking=-1;sim_page=false;apn_editing=false;category=CAT_NONE;
 		if(dev_page){dev_close();dev_page=false;}
 	}
 	if(!is_open(&sub) && !spring_moving(&sub) && detail>=0){detail=-1;subl=(struct scroll){0};app_forget(detail_icon);free(detail_icon);detail_icon=NULL;}
@@ -591,9 +679,9 @@ bool app_step(float dt){
 
 static void open_page(int i){
 	page=i;spring_to(&slide,1);focus=-1;pressed=-1;
-	if(sections[i].kind==K_WALLS){load_walls();}
+	if(sections[i].kind==K_STYLE){accent_pick=theme_accent_index();}
 	/* read again on every visit: apps get installed, the battery drains */
-	if(sections[i].kind==K_APPS || sections[i].kind==K_KEYBOARD){
+	if(sections[i].kind==K_APPS || sections[i].kind==K_LANGUAGE){
 		for(int k=0;k<napps;k++){app_forget(apps[k].icon);}
 		apps_free(apps,napps);napps=apps_load(&apps,PX(APP_ICON));
 	}
@@ -604,16 +692,20 @@ static void open_page(int i){
 	}
 
 	if(sections[i].kind==K_LOCK){aod=config_aod();}
+	if(sections[i].kind==K_SOUND){int k=LEVEL_VIBRA,l=levels[k]=level_get(k);shown[k]=(struct spring){l,0,l};}
+	if(sections[i].kind==K_SOUND){char v[8];vibra=!config_get("vibra",v,sizeof(v)) || atoi(v);touch_vibra=!config_get("touch_vibra",v,sizeof(v)) || atoi(v);}
 	if(sections[i].level>=0){int k=sections[i].level,v=levels[k]=level_get(k);shown[k]=(struct spring){v,0,v};}
-	if(sections[i].kind==K_KEYBOARD){
+	if(sections[i].kind==K_LANGUAGE){
 		char v[16]="";
-		kbd_pick=switch_pick=0;
+		kbd_pick=switch_pick=lang_pick=0;
 		config_get("keyboard",v,sizeof(v));
 		for(int k=0;k<NKBDS;k++){if(!strcmp(v,kbds[k].conf)){kbd_pick=k;}}
 		v[0]=0;config_get("layout_switch",v,sizeof(v));
 		for(int k=0;k<NSWITCHES;k++){if(!strcmp(v,switches[k].conf)){switch_pick=k;}}
 		v[0]=0;config_get("sticky_keys",v,sizeof(v));
 		sticky=strcmp(v,"off")!=0;
+		v[0]=0;config_get("language",v,sizeof(v));
+		for(int k=0;k<NLANGS;k++){if(!strcmp(v,langs[k].conf)){lang_pick=k;}}
 	}
 }
 
@@ -632,6 +724,7 @@ static void launch(const char *exec){
 
 static void back(void){
 	if(apn_editing){apn_done(false);return;}
+	if(category!=CAT_NONE && is_open(&sub)){int i=category==CAT_STYLE_ACCENT || category==CAT_LANG_LANGUAGE;spring_to(&sub,0);focus=keys ? i : -1;return;}
 	if(sim_page && is_open(&sub)){spring_to(&sub,0);focus=keys ? 1 : -1;return;}
 	if(dev_page && is_open(&sub)){spring_to(&sub,0);focus=-1;return;}
 	if(is_open(&sub)){spring_to(&sub,0);focus=keys ? detail+1 : -1;return;}
@@ -640,7 +733,11 @@ static void back(void){
 	focus=keys ? page : -1;
 }
 
-static void set_level(int k,int v){level_set(k,v);levels[k]=level_get(k);}
+static void set_level(int k,int v){
+	int was=level_get(k);level_set(k,v);levels[k]=level_get(k);
+	if(k==LEVEL_VIBRA){if(levels[k]/10!=was/10 || (levels[k]!=was && (levels[k]==0 || levels[k]==100))){haptics_reload();haptics_play(HAPTIC_CLICK);}return;}
+	if(levels[k]!=was){haptics_play(levels[k]<=0 || levels[k]>=100 ? HAPTIC_CLICK : was/10!=levels[k]/10 ? HAPTIC_TICK : -1);}
+}
 static void set_slider(struct hit *h,double x){set_level(h->arg,(int)lround((x-h->x-12)*100/(h->w-24)));}
 
 static struct hit *hit_at(double x,double y){
@@ -651,20 +748,33 @@ static struct hit *hit_at(double x,double y){
 static struct scroll *scroller(void){return is_open(&sub) ? &subl : is_open(&slide) ? &pagel : &list;}
 
 static void activate(struct hit *h){
-	if(h->act==H_OPEN){open_page(h->arg);}
+	if(h->act==H_CAT){
+		category=h->arg;
+		if(category==CAT_STYLE_WALLPAPERS){load_walls();}
+		if(category==CAT_STYLE_ACCENT){accent_pick=theme_accent_index();}
+		spring_to(&sub,1);focus=-1;subl=(struct scroll){0};app_redraw();
+	}
+	else if(h->act==H_ACCENT){
+		accent_pick=h->arg-100;config_set("accent",accents[accent_pick].key);
+		theme_load();haptics_play(HAPTIC_CLICK);app_redraw();
+	}
+	else if(h->act==H_LANG){lang_pick=h->arg-200;config_set("language",langs[lang_pick].conf);haptics_play(HAPTIC_CLICK);app_redraw();}
+	else if(h->act==H_OPEN){open_page(h->arg);}
 	else if(h->act==H_WALL && h->arg!=picked){picked=h->arg;config_set("wallpaper",walls[picked].path);pick=(struct spring){0,0,1};}
 	else if(h->act==H_APP){open_detail(h->arg);}
 	else if(h->act==H_LAUNCH){launch(apps[detail].exec);}
 	else if(h->act==H_KEY){picking=h->arg;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};}
 	else if(h->act==H_CHOICE && picking>=P_DIM){char v[16];snprintf(v,sizeof(v),"%d",pickers[picking].times[h->arg]);config_set(pickers[picking].conf,v);back();}
 	else if(h->act==H_PICK || (h->act==H_CHOICE && picking>=0)){config_set(pickers[picking].conf,h->arg ? apps[h->arg-1].exec : "");back();}
-	else if(h->act==H_CHOICE && h->arg==14){char v[8]="1";config_get("modem_autostart",v,sizeof(v));config_set("modem_autostart",!strcmp(v,"0") ? "1" : "0");}
-	else if(h->act==H_CHOICE && h->arg==16){char v[8]="0";config_get("mobile_data",v,sizeof(v));config_set("mobile_data",strcmp(v,"1") ? "1" : "0");}
+	else if(h->act==H_CHOICE && h->arg==14){char v[8]="1";config_get("modem_autostart",v,sizeof(v));flip("modem_autostart",strcmp(v,"0"));}
+	else if(h->act==H_CHOICE && h->arg==16){char v[8]="0";config_get("mobile_data",v,sizeof(v));flip("mobile_data",!strcmp(v,"1"));}
 	else if(h->act==H_CHOICE && h->arg==17){apn[0]=0;config_get("apn",apn,sizeof(apn));field_init(&apn_field,apn,sizeof(apn),false);apn_editing=true;}
 	else if(h->act==H_CHOICE && h->arg==15){sim_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};}
 	else if(h->act==H_CHOICE && h->arg==C_AOD){aod_toggle();}
+	else if(h->act==H_CHOICE && h->arg==C_VIBRA){vibra=flip("vibra",vibra);}
+	else if(h->act==H_CHOICE && h->arg==C_TOUCH){if(vibra){touch_vibra=flip("touch_vibra",touch_vibra);}}
 	else if(h->act==H_CHOICE && h->arg==C_DEV){dev_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};dev_open();}
-	else if(h->act==H_CHOICE && h->arg==12){sticky=!sticky;config_set("sticky_keys",sticky ? "on" : "off");}
+	else if(h->act==H_CHOICE && h->arg==12){sticky=!sticky;config_set("sticky_keys",sticky ? "on" : "off");haptics_play(sticky ? HAPTIC_ON : HAPTIC_OFF);}
 	else if(h->act==H_CHOICE && h->arg<8){kbd_pick=h->arg;config_set("keyboard",kbds[kbd_pick].conf);}
 	else if(h->act==H_CHOICE){switch_pick=h->arg-8;config_set("layout_switch",switches[switch_pick].conf);}
 	else if(h->act==H_BACK){back();}
@@ -677,7 +787,7 @@ static void move_focus(int dir){
 	if(i<0 || i>=nhits){return;}
 	focus=i;
 	struct hit *h=&hits[i];
-	if(h->act==H_OPEN || h->act==H_WALL || h->act==H_APP || h->act==H_CHOICE || h->act==H_KEY || h->act==H_PICK){
+	if(h->act==H_OPEN || h->act==H_WALL || h->act==H_APP || h->act==H_CHOICE || h->act==H_KEY || h->act==H_PICK || h->act==H_ACCENT || h->act==H_LANG || h->act==H_CAT){
 		struct scroll *sc=scroller();
 		if(h->y<0){sc->x+=h->y-(i==0 || (h->act==H_WALL && h->arg<wall_cols()) || (h->act==H_APP && h->arg==0) ? TOP+18 : 0);}
 		else if(h->y+h->h>app_h){sc->x+=h->y+h->h-app_h;}
@@ -728,7 +838,7 @@ void app_touch(int state,double x,double y){
 		down_x=x;down_y=y;last_y=y;vel=0;move_time=app_ms();keys=false;
 		gesture=h && h->act==H_SLIDER ? G_SLIDER : G_TAP;
 		if(gesture==G_SLIDER){focus=(int)(h-hits);set_slider(h,x);spring_to(&knob,1);}
-		else if(h && (h->act==H_OPEN || h->act==H_WALL || h->act==H_APP || h->act==H_CHOICE || h->act==H_KEY || h->act==H_PICK)){pressed=h->act==H_KEY ? 16+h->arg : h->arg;press=(struct spring){1,0,1};}
+		else if(h && (h->act==H_OPEN || h->act==H_WALL || h->act==H_APP || h->act==H_CHOICE || h->act==H_KEY || h->act==H_PICK || h->act==H_ACCENT || h->act==H_LANG || h->act==H_CAT)){pressed=h->act==H_KEY ? 16+h->arg : h->arg;press=(struct spring){1,0,1};}
 		scroller()->v=0;
 		return;
 	}

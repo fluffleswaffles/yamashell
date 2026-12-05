@@ -74,3 +74,29 @@ bool config_aod(void){
 	if(config_get("aod",v,sizeof(v))){return atoi(v)!=0;}
 	return strcmp(config_device(),"e6")!=0;
 }
+
+const struct accent accents[NACCENTS]={
+	{"sky","Sky blue",0x3cb2ff,0x0b72c9},
+	{"mustard","Mustard yellow",0xffb617,0xc47d00},
+	{"emerald","Emerald green",0x6d9938,0x446b1f},
+	{"purple","Deep purple",0x662f6b,0x3b1740},
+	{"crimson","Crimson pink",0xe04d67,0xa52d48},
+};
+uint32_t theme_accent=0x3cb2ff,theme_accent2=0x0b72c9,theme_select=0x194a6b,theme_select2=0x042f54;
+
+int theme_accent_index(void){
+	char v[24];int i;
+	if(!config_get("accent",v,sizeof(v))){return 0;}
+	for(i=0;i<NACCENTS;i++){if(!strcmp(v,accents[i].key)){return i;}}
+	return 0;
+}
+
+static uint32_t dim(uint32_t c){
+	return ((c>>16&255)*42/100)<<16 | ((c>>8&255)*42/100)<<8 | (c&255)*42/100;
+}
+
+void theme_load(void){
+	int i=theme_accent_index();
+	theme_accent=accents[i].top;theme_accent2=accents[i].bottom;
+	theme_select=dim(theme_accent);theme_select2=dim(theme_accent2);
+}

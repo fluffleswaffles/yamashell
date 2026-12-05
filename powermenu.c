@@ -4,6 +4,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include "ui.h"
+#include "haptics.h"
 
 /* biiiig menu :D */
 #define PM_W 608
@@ -21,7 +22,7 @@
 
 static const struct{const char *label,*busy;uint32_t icon,colour;int sig;}entries[PM_ENTRIES]={
 	{"Slide to power off","Powering off",0xe8ac,0xe53935,SIGUSR2},
-	{"Slide to restart","Restarting",0xe5d5,0x0b72c9,SIGTERM},
+	{"Slide to restart","Restarting",0xe5d5,0,SIGTERM},
 };
 #define PM_CANCEL_ROW PM_ENTRIES
 
@@ -36,6 +37,8 @@ static void row(struct ui *u,int i,float *x,float *y,float *w,float *h){
 	*x=px+PM_PAD;*w=pw-2*PM_PAD;*y=py+PM_PAD+i*(PM_TRACK+PM_GAP);
 	*h=i==PM_CANCEL_ROW ? PM_CANCEL : PM_TRACK;
 }
+
+static uint32_t entry_colour(int i){return entries[i].colour ? entries[i].colour : theme_accent2;}
 
 static float pull(float raw){return raw<=0 ? 0 : clampf(raw*(1-PM_PULL*raw),0,1);}
 static float unpull(float t){return t<=0 ? 0 : (1-sqrtf(1-4*PM_PULL*fminf(t,1)))/(2*PM_PULL);}
@@ -70,6 +73,7 @@ static int go(void *data){
 static void pick(struct server *s,int i){
 	struct ui *u=s->ui;
 	u->pmenu_busy=i;spring_to(&u->pmenu_knob[i],1);schedule_repaint(s,true);
+	haptics_play(HAPTIC_HEAVY);
 	wl_event_source_timer_update(u->pmenu_go,PM_GO_MS);
 }
 
@@ -104,10 +108,12 @@ bool pmenu_touch(struct server *s,double x,double y,int state){
 			float t=pull((float)(x-u->pmenu_grab-rx-(PM_TRACK-PM_KNOB)/2.f)/(rw-PM_TRACK));
 			uint32_t now=milliseconds();float dt=(now-u->pmenu_time)/1000.f;
 			if(dt>.0005f){u->pmenu_vel=u->pmenu_vel*.4f+(t-k->x)/dt*.6f;}
+			if((k->x>=PM_DONE)!=(t>=PM_DONE)){haptics_texture(-1);haptics_play(t>=PM_DONE ? HAPTIC_CLICK : HAPTIC_TICK);}
+			else if(t<PM_DONE){haptics_texture(clampf(t,0,1)/PM_DONE);}
 			u->pmenu_time=now;k->x=k->to=t;k->v=0;
 		}
 		else if(state==0){
-			u->pmenu_drag=-1;
+			u->pmenu_drag=-1;haptics_texture(-1);
 			if(k->x>=PM_DONE){pick(s,d);}else{k->v=u->pmenu_vel;spring_to(k,0);}
 		}
 		schedule_repaint(s,true);
@@ -156,15 +162,15 @@ void pmenu_draw(struct ui *u,struct layer *dyn){
 		float lit=i==u->pmenu_focus ? .1f : 0;
 		rect(dyn,x,y,w,h,h/2,white((.12f+lit)*a),white((.08f+lit)*a));
 		float kx=knob_x(x,w,t),ky=y+(PM_TRACK-PM_KNOB)/2.f;
-		if(t>0){rect(dyn,x,y,kx+PM_KNOB+(PM_TRACK-PM_KNOB)/2.f-x,h,h/2,rgb(entries[i].colour,.5f*a),rgb(entries[i].colour,.35f*a));}
+		if(t>0){rect(dyn,x,y,kx+PM_KNOB+(PM_TRACK-PM_KNOB)/2.f-x,h,h/2,rgb(entry_colour(i),.5f*a),rgb(entry_colour(i),.35f*a));}
 		const char *label=u->pmenu_busy==i ? entries[i].busy : entries[i].label;
 		float la=u->pmenu_busy==i ? a : a*(1-clampf(t*2,0,1));
 		if(la>0){text(u,dyn,F_TEXT,x+PM_TRACK+(w-PM_TRACK)/2,y+h/2+9,label,PM_FONT,white(la*.9f),1);}
-		rect(dyn,kx,ky,PM_KNOB,PM_KNOB,PM_KNOB/2.f,rgb(entries[i].colour,a),rgb(entries[i].colour,a));
+		rect(dyn,kx,ky,PM_KNOB,PM_KNOB,PM_KNOB/2.f,rgb(entry_colour(i),a),rgb(entry_colour(i),a));
 		icon(u,dyn,kx+PM_KNOB/2.f,ky+PM_KNOB/2.f,entries[i].icon,44,white(a));
 	}
 	row(u,PM_CANCEL_ROW,&x,&y,&w,&h);
-	if(u->pmenu_focus==PM_CANCEL_ROW){rect(dyn,x,y,w,h,h/2,rgb(0x3cb2ff,a),rgb(0x0b72c9,a));}
+	if(u->pmenu_focus==PM_CANCEL_ROW){rect(dyn,x,y,w,h,h/2,rgb(theme_accent,a),rgb(theme_accent2,a));}
 	else{rect(dyn,x,y,w,h,h/2,white(.12f*a),white(.08f*a));}
 	icon(u,dyn,x+w/2-62,y+h/2,0xe5cd,34,white(a));
 	text(u,dyn,F_TEXT,x+w/2-36,y+h/2+9,"Cancel",PM_FONT+2,white(a),0);

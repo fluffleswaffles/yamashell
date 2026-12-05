@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "yamashell.h"
+#include "haptics.h"
 #include "config.h"
 
 #define POWER_HOLD_MS 2000
@@ -146,6 +147,7 @@ static int tick(void *data){
 static int hold_fire(void *data){
 	struct power *p=data;
 	p->power_held=false;
+	haptics_play(HAPTIC_HEAVY);
 	ui_power_menu(p->server, true);
 	return 0;
 }

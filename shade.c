@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <linux/input.h>
 #include "ui.h"
+#include "haptics.h"
 #include "../charging/state.h"
 
 struct toggle toggles[]={{"WLAN",0xe648,false,true},{"Bluetooth",0xe1a9,false,true},{"Silent",0xe04f,false,false},{"Torch",0xe3e7,false,false}};
@@ -64,7 +65,7 @@ int note_slot(struct ui *u,const struct note *n){
 /* size 40 (colour) or 20 (status bar: only the shape, white like android) from a slot, the glyph ic without one */
 void note_icon(struct ui *u,struct layer *l,float cx,float cy,int slot,uint32_t ic,int size,float a){
 	bool small=size==20;
-	if(slot<0){icon(u,l,cx,cy,ic,size*3/4,small ? white(.9f*a) : rgb(0x3cb2ff,a));return;}
+	if(slot<0){icon(u,l,cx,cy,ic,size*3/4,small ? white(.9f*a) : rgb(theme_accent,a));return;}
 	int i=APP_SLOTS+slot;
 	quad_atlas(l,i%(ATLAS_W/ICON)*ICON+(small ? 42 : 0),GLYPHS_H+i/(ATLAS_W/ICON)*ICON,size,size,roundf(cx-size/2.f),roundf(cy-size/2.f),size,size,white(small ? .9f*a : a),2);
 }
@@ -85,19 +86,29 @@ static void slider(struct ui *u,struct layer *l,int k,float x,float y,float w){
 	icon(u,l,x+18,cy,k==LEVEL_BRIGHTNESS ? I_BRIGHTNESS : I_VOLUME,24,white(.85f*a));
 	rect(l,tx,cy-3,tw,6,3,rgb(0x484848,a),rgb(0x484848,a));
 	if(v<0){return;}
-	rect(l,tx,cy-3,f,6,3,rgb(0x3cb2ff,1),rgb(0x0b72c9,1));
+	rect(l,tx,cy-3,f,6,3,rgb(theme_accent,1),rgb(theme_accent2,1));
 	rect(l,tx+f-10,cy-10,20,20,10,white(1),white(1));
 	/* the item reaches past the track ends so 0 and 100 are easy to hit */
 	item(u,L_SHADE,A_SLIDER,k,tx-12,y,tw+24,40);
 }
 
+static void detent(int was,int now){
+	if(now==was){return;}
+	if(now<=0 || now>=100){haptics_play(HAPTIC_CLICK);}
+	else if(was/10!=now/10 || was<=0){haptics_play(HAPTIC_TICK);}
+}
+
 void slider_set(struct server *s,const struct item *it,double x){
+	int was=level_get(it->arg);
 	level_set(it->arg,(int)lround((x-it->x-12)*100/(it->w-24)));
+	detent(was,level_get(it->arg));
 	s->ui->dirty=true;schedule_repaint(s,true);
 }
 
 void slider_step(struct server *s,const struct item *it,int step){
-	level_set(it->arg,level_get(it->arg)+step);
+	int was=level_get(it->arg);
+	level_set(it->arg,was+step);
+	detent(was,level_get(it->arg));
 	s->ui->dirty=true;schedule_repaint(s,true);
 }
 
@@ -120,13 +131,13 @@ void shade_build(struct ui *u){
 	float gw=(screen_w-24)/(float)NTOGGLES,tw=gw-12<88 ? gw-12 : 88;
 	for(int i=0;i<NTOGGLES;i++){
 		struct toggle *t=&toggles[i];float x=12+gw*i+(gw-tw)/2,y=STATUS+14;float a=t->na ? .42f : 1;
-		if(t->on){rect(top,x,y,tw,60,10,rgb(0x3cb2ff,a),rgb(0x0b72c9,a));}
+		if(t->on){rect(top,x,y,tw,60,10,rgb(theme_accent,a),rgb(theme_accent2,a));}
 		else{rect(top,x,y,tw,60,10,rgb(0x484848,a),rgb(0x1f1f1f,a));}
 		icon(u,top,x+tw/2,y+30,t->icon,32,white(a));
 		text(u,top,F_TEXT,x+tw/2,y+82,t->name,14,white(.75f*a),1);
 		item(u,L_SHADE,A_TOGGLE,i,x-4,y-4,tw+8,96);
 	}
-	for(int k=0;k<LEVEL_COUNT;k++){
+	for(int k=0;k<=LEVEL_VOLUME;k++){
 		float sw=wide ? (screen_w-24)/2.f : screen_w-24;
 		slider(u,top,k,12+(wide ? k*sw : 0),STATUS+108+(wide ? 0 : k*40),sw);
 	}
@@ -212,7 +223,7 @@ void osd_draw(struct ui *u,struct layer *dyn){
 	icon(u,dyn,x+28,y+h/2,v ? I_VOLUME : I_VOLUME_OFF,26,white(1));
 	float tx=x+54,tw=w-54-58;
 	rect(dyn,tx,y+h/2-3,tw,6,3,white(.25f),white(.25f));
-	if(v){rect(dyn,tx,y+h/2-3,tw*v/100.f,6,3,rgb(0x3cb2ff,1),rgb(0x0b72c9,1));}
+	if(v){rect(dyn,tx,y+h/2-3,tw*v/100.f,6,3,rgb(theme_accent,1),rgb(theme_accent2,1));}
 	text(u,dyn,F_TEXT,x+w-18,y+30,buf,16,white(.9f),2);
 }
 
@@ -278,7 +289,7 @@ void symbols_draw(struct ui *u,struct layer *dyn){
 	rect(dyn,px,py,pw,ph,16,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
 	for(int i=0;i<NSYMBOLS;i++){
 		float x=px+8+(i%SYM_COLS)*SYM_CELL,y=py+8+(i/SYM_COLS)*SYM_CELL;
-		if(i==u->sym_focus){rect(dyn,x+2,y+2,SYM_CELL-4,SYM_CELL-4,8,rgb(0x3cb2ff,1),rgb(0x0b72c9,1));}
+		if(i==u->sym_focus){rect(dyn,x+2,y+2,SYM_CELL-4,SYM_CELL-4,8,rgb(theme_accent,1),rgb(theme_accent2,1));}
 		text(u,dyn,F_TEXT,x+SYM_CELL/2.f,y+SYM_CELL/2.f+7,symbols[i],20,white(1),1);
 	}
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* brightness: the first /sys/class/backlight device (rapuyama-vc on the E6, DCS 0x51 to the panel).
- * volume: the PCM backend reads this saved percentage while streaming */
+ * volume: the PCM backend reads this saved percentage while streaming. vibra: haptics.c scales by it */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,12 +32,12 @@ static int backlight(const char *name,char *path,size_t n){
 	return ok;
 }
 
-static const char *const keys[LEVEL_COUNT]={"brightness","volume"};
+static const char *const keys[LEVEL_COUNT]={"brightness","volume","vibra_strength"};
 
 int level_get(int which){
 	char path[300];int v,max;
 	/* shortcut */
-	if(which==LEVEL_VOLUME){v=config_get(keys[which],path,sizeof(path)) ? atoi(path) : 50;return v<0 ? 0 : v>100 ? 100 : v;}
+	if(which!=LEVEL_BRIGHTNESS){v=config_get(keys[which],path,sizeof(path)) ? atoi(path) : 50;return v<0 ? 0 : v>100 ? 100 : v;}
 	if(!backlight("max_brightness",path,sizeof(path)) || (max=read_int(path))<=0){return -1;}
 	/* the saved value, the panel may be dimmed for idle right now */
 	if(config_get(keys[which],path,sizeof(path))){v=atoi(path);return v<0 ? 0 : v>100 ? 100 : v;}
@@ -52,7 +52,7 @@ void level_set(int which,int pct){
 	if(which==LEVEL_BRIGHTNESS && pct<MIN_BRIGHTNESS){pct=MIN_BRIGHTNESS;}
 	snprintf(path,sizeof(path),"%d",pct);
 	config_set(keys[which],path);
-	if(which==LEVEL_VOLUME){return;}
+	if(which!=LEVEL_BRIGHTNESS){return;}
 	if(!backlight("max_brightness",path,sizeof(path)) || (max=read_int(path))<=0){return;}
 	backlight("brightness",path,sizeof(path));
 	write_int(path,(pct*max+50)/100);

@@ -7,6 +7,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include "yamashell.h"
+#include "config.h"
 #include "level.h"
 #include "motion.h"
 
@@ -62,7 +63,7 @@ struct ui{
 	float zoom_x,zoom_y;bool zoom_from; /* where the next app opens from */
 	int fly_i;pid_t fly_pid; /* a task card flying off before its app is closed */
 	pid_t closing[MAX_TASKS];uint32_t closing_at[MAX_TASKS];
-	int task_focus,task_lift,task_drag,gap_i;
+	int task_focus,task_lift,task_drag,gap_i,task_detent;
 	struct spring lift,gap,dim;
 	float dock[4]; /* the home bar: x, y, w, h; dragging it pulls the app menu */
 	struct scroll apps_scroll,notes_scroll;float scroll_from,list_top,list_bottom; /* list_* = the shade's notes window */
@@ -117,6 +118,7 @@ void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h
 void wallpaper(struct ui *u);
 void draw_layer(struct ui *u,int l,float x,float y);
 void draw_dynamic(struct ui *u,struct layer *l);
+void ui_atlas_upload(struct ui *u);
 void begin(struct server *s);
 void end(struct server *s);
 /* status.c */

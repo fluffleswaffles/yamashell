@@ -15,6 +15,7 @@
 #include <linux/input.h>
 #include "ui.h"
 #include "config.h"
+#include "haptics.h"
 
 static bool running(struct app *a){return a->pid>0 && kill(a->pid,0)==0;}
 /* the app's own icon, or its first letter on a tile when it has none */
@@ -39,6 +40,15 @@ static void app_cell(struct ui *u,struct layer *l,int layer,int i,float x,float 
 	fit_text(u,F_TEXT,u->apps[i].name,15,w-10,name,sizeof(name));
 	text(u,l,F_TEXT,x+w/2,y+8+ICON+28,name,15,white(1),1);
 	item(u,layer,A_LAUNCH,i,x+2,y,w-4,ICON+40);
+}
+
+/* new glyphs in u->pixels go to the atlas now: both the static layers and the
+ * dynamic ones draw from it in the same frame */
+void ui_atlas_upload(struct ui *u){
+	if(u->dirty_y1<=u->dirty_y0){return;}
+	glBindTexture(GL_TEXTURE_2D,u->atlas);
+	glTexSubImage2D(GL_TEXTURE_2D,0,0,u->dirty_y0,ATLAS_W,u->dirty_y1-u->dirty_y0,GL_RGBA,GL_UNSIGNED_BYTE,u->pixels+(size_t)u->dirty_y0*ATLAS_W*4);
+	u->dirty_y0=ATLAS_H;u->dirty_y1=0;
 }
 
 /* layer contents */
@@ -91,11 +101,7 @@ static void build(struct ui *u){
 	}
 
 	glBindBuffer(GL_ARRAY_BUFFER,0);
-	if(u->dirty_y1>u->dirty_y0){
-		glBindTexture(GL_TEXTURE_2D,u->atlas);
-		glTexSubImage2D(GL_TEXTURE_2D,0,0,u->dirty_y0,ATLAS_W,u->dirty_y1-u->dirty_y0,GL_RGBA,GL_UNSIGNED_BYTE,u->pixels+(size_t)u->dirty_y0*ATLAS_W*4);
-		u->dirty_y0=ATLAS_H;u->dirty_y1=0;
-	}
+	ui_atlas_upload(u);
 
 	u->last_minute=tm.tm_hour*60+tm.tm_min;
 	u->dirty=false;
@@ -169,8 +175,10 @@ static int conf_changed(int fd,uint32_t mask,void *data){
 	while(read(fd,buf,sizeof(buf))>0){}
 	config_get("wallpaper",w,sizeof(w));
 	if(strcmp(w,u->wall_conf)){snprintf(u->wall_conf,sizeof(u->wall_conf),"%s",w);wallpaper(u);schedule_repaint(s,true);}
+	theme_load();u->dirty=true;
 	input_keymap(s);
 	power_settings(s);
+	haptics_reload();
 	return 0;
 }
 
@@ -239,9 +247,10 @@ static void activate(struct server *s,struct item *it){
 	}
 	else if(it->act==A_MENU){open_menu(s,true);}
 	else if(it->act==A_CLOSE){spring_to(&u->shade,0);}
-	else if(it->act==A_NOTE){const struct note *n;if(it->arg<notify_list(&n)){swipe_start(u,n[it->arg].id);swipe_away(u,1);}}
+	else if(it->act==A_NOTE){const struct note *n;if(it->arg<notify_list(&n)){haptics_play(HAPTIC_CLICK);swipe_start(u,n[it->arg].id);swipe_away(u,1);}}
 	else if(it->act==A_SLIDER){}
-	else if(it->act==A_TOGGLE && it->arg==T_TORCH && !toggles[T_TORCH].na){shade_torch(s,!toggles[T_TORCH].on);}
+	else if(it->act==A_TOGGLE && !toggles[it->arg].na){haptics_play(toggles[it->arg].on ? HAPTIC_OFF : HAPTIC_ON);}
+	if(it->act==A_TOGGLE && it->arg==T_TORCH && !toggles[T_TORCH].na){shade_torch(s,!toggles[T_TORCH].on);}
 	else if(it->act==A_TOGGLE && !toggles[it->arg].na){toggles[it->arg].on=!toggles[it->arg].on;u->dirty=true;}
 	schedule_repaint(s,true);
 }
@@ -376,6 +385,7 @@ static int press_fire(void *data){
 	if(u->gesture!=G_TAP && u->gesture!=G_MENU && u->gesture!=G_MENU_OPEN){return 0;}
 	struct item *it=item_at(u,u->x0,u->y0);
 	if(!it || it->act!=A_LAUNCH || !running(&u->apps[it->arg])){return 0;}
+	haptics_play(HAPTIC_HEAVY);
 	close_windows(s,u->apps[it->arg].pid);
 	u->gesture=G_HELD;
 	return 0;
@@ -395,14 +405,20 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 	if(!u || (id!=0 && u->gesture==G_NONE && !u->locked)){return false;}
 	if(id!=0){return true;}
 
-	if(state==1 && u->locked){u->gesture=G_LOCK;u->x0=x;u->y0=y;u->vel=0;u->move_time=milliseconds();u->x=1;return true;}
+	if(state==1 && u->locked){u->gesture=G_LOCK;u->x0=x;u->y0=y;u->vel=0;u->move_time=milliseconds();u->x=1;u->armed=false;return true;}
 	if(u->gesture==G_LOCK){
 		double dy=y-u->y0;
-		if(state==2){track(u,1+dy/screen_h);u->lock.x=u->lock.to=rubber((float)u->x);u->lock.v=0;}
+		if(state==2){
+			track(u,1+dy/screen_h);u->lock.x=u->lock.to=rubber((float)u->x);u->lock.v=0;
+			bool arm=u->lock.x<.5f;
+			if(arm!=u->armed){u->armed=arm;haptics_texture(-1);haptics_play(arm ? HAPTIC_UNLOCK : HAPTIC_TICK);}
+			else if(!arm){haptics_texture(2*(1-u->lock.x));}
+		}
 		else{
-			u->gesture=G_NONE;
+			u->gesture=G_NONE;haptics_texture(-1);
 			if(fabs(dy)<10 && fabs(x-u->x0)<10){u->lock.v=-2.5f;}
-			else{fling(&u->lock,(float)u->vel);if(!is_open(&u->lock)){ui_unlock(s);}}
+			else{fling(&u->lock,(float)u->vel);if(!is_open(&u->lock)){if(!u->armed){haptics_play(HAPTIC_UNLOCK);}ui_unlock(s);}}
+			u->armed=false;
 		}
 		schedule_repaint(s,true);
 		return true;
@@ -434,7 +450,7 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 			struct surface *list[MAX_TASKS];int n=task_list(s,list),hit=-1;
 			for(int i=0;i<n;i++){float cx,cy,cw,ch;card(u,i,&cx,&cy,&cw,&ch);if(i!=u->fly_i && x>=cx && x<cx+cw && y>=cy && y<cy+ch){hit=i;}}
 			if(hit!=u->task_lift){u->task_lift=hit;u->lift=(struct spring){0,0,0};}
-			u->task_drag=0;u->y0-=u->lift.x;
+			u->task_drag=0;u->y0-=u->lift.x;u->task_detent=u->task_focus;
 		}
 		if(u->gesture==G_TAP || u->gesture==G_MENU || u->gesture==G_MENU_OPEN){wl_event_source_timer_update(u->press,HOLD);}
 		return true;
@@ -462,7 +478,11 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 			if(it && it->act==A_NOTE && it->arg<notify_list(&n)){swipe_start(u,n[it->arg].id);u->gesture=G_NOTE;u->x=0;}
 		}
 		if(u->gesture==G_SLIDER){slider_set(s,&u->items[u->focus],x);}
-		if(u->gesture==G_NOTE){track(u,dx/screen_w);u->swipe.x=u->swipe.to=(float)u->x;u->swipe.v=0;}
+		if(u->gesture==G_NOTE){
+			bool out=fabsf(u->swipe.x)>.33f;
+			track(u,dx/screen_w);u->swipe.x=u->swipe.to=(float)u->x;u->swipe.v=0;
+			if(out!=(fabsf(u->swipe.x)>.33f)){haptics_play(out ? HAPTIC_TICK : HAPTIC_CLICK);}
+		}
 		if(u->gesture==G_SHADE && dy<-10){track(u,1+dy/screen_h);u->shade.x=u->shade.to=rubber((float)u->x);u->shade.v=0;}
 		if(u->gesture==G_MENU_OPEN && moved){track(u,-dy/screen_h);u->menu.x=u->menu.to=rubber((float)u->x);u->menu.v=0;}
 		if(u->gesture==G_MENU && dy>10){track(u,1-dy/screen_h);u->menu.x=u->menu.to=rubber((float)u->x);u->menu.v=0;}
@@ -472,18 +492,25 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 			track(u,travel);
 			/* home, then a dead zone, then running apps; a little back off on the way down */
 			if(u->gesture==G_HOME){
-				if(!u->task_hint && travel>BACK_DIST+TASKS_DEAD && !is_open(&u->tasks)){u->task_hint=true;}
-				else if(u->task_hint && travel<BACK_DIST+TASKS_DEAD-30){u->task_hint=false;}
+				if(!u->task_hint && travel>BACK_DIST+TASKS_DEAD && !is_open(&u->tasks)){u->task_hint=true;haptics_play(HAPTIC_CLICK);}
+				else if(u->task_hint && travel<BACK_DIST+TASKS_DEAD-30){u->task_hint=false;haptics_play(HAPTIC_TICK);}
 				spring_to(&u->hint,u->task_hint ? 1 : 0);
 			}
-			if(!u->armed && p>=1){u->armed=true;}
-			else if(u->armed && p<.8f){u->armed=false;}
+			if(!u->armed && p>=1){u->armed=true;if(!u->task_hint){haptics_play(HAPTIC_CLICK);}}
+			else if(u->armed && p<.8f){u->armed=false;haptics_play(HAPTIC_TICK);}
 			spring_to(&u->pull,u->armed ? 1 : .6f*clampf(p,0,1));
 		}
 		if(u->gesture==G_TASKS && (moved || u->task_drag)){
 			if(!u->task_drag){u->task_drag=fabs(dx)>fabs(dy) || u->task_lift<0 ? 1 : 2;}
-			if(u->task_drag==1){float cw,cx,cy,ch;card(u,0,&cx,&cy,&cw,&ch);u->task_pos.x=u->task_pos.to=u->task_focus-(float)dx/(cw+28);u->task_pos.v=0;}
-			else{track(u,dy);u->lift.x=u->lift.to=(float)dy;u->lift.v=0;}
+			if(u->task_drag==1){
+				float cw,cx,cy,ch;card(u,0,&cx,&cy,&cw,&ch);u->task_pos.x=u->task_pos.to=u->task_focus-(float)dx/(cw+28);u->task_pos.v=0;
+				int d=(int)lroundf(u->task_pos.x);if(moved && d!=u->task_detent){haptics_play(HAPTIC_TICK);}u->task_detent=d;
+			}
+			else{
+				bool far=u->lift.x<-80;
+				track(u,dy);u->lift.x=u->lift.to=(float)dy;u->lift.v=0;
+				if(far!=(u->lift.x<-80)){haptics_play(far ? HAPTIC_TICK : HAPTIC_CLICK);}
+			}
 		}
 		schedule_repaint(s,true);
 		return true;
@@ -575,6 +602,10 @@ bool ui_draw_under(struct server *s){
 	lock_step(u,dt);
 	tasks_step(s,dt);
 	if(!u->home && !top_window(s)){u->home=true;spring_to(&u->app,0);u->app.x=0;u->app.v=0;input_focus(s,NULL);}
+	/* overlays an app puts above the shell (the camera's viewfinder) step aside for shell UI */
+	bool over=u->shade.x>.001f || u->menu.x>.001f || u->tasks.x>.001f || u->pull.x>.001f || u->hint.x>.001f || u->toast.x>.001f ||
+		u->osd.x>.001f || u->sym.x>.001f || u->pmenu.x>.001f || u->call_show.x>.001f || u->lock.x>.001f || u->locked || u->swipe_id;
+	surface_activate(s,!u->home && u->app.x>=.999f && !over);
 	bool lang=!u->home && u->lang[0];
 	if(lang!=u->lang_shown){u->lang_shown=lang;u->dirty=true;}
 	if(u->dirty){build(u);}
@@ -634,7 +665,7 @@ void ui_draw_over(struct server *s){
 	int l=active_layer(u);
 	if(u->keys && !is_open(&u->tasks) && u->focus>=0 && owner(u->items[u->focus].layer)==l){
 		struct item *it=&u->items[u->focus];float ox,oy;layer_offset(u,it->layer,&ox,&oy);
-		rect(dyn,it->x+ox,it->y+oy,it->w,it->h,10,(struct col){.08f,.3f,.5f,.35f},(struct col){.03f,.2f,.36f,.35f});
+		rect(dyn,it->x+ox,it->y+oy,it->w,it->h,10,rgb(theme_select,.35f),rgb(theme_select2,.35f));
 	}
 	draw_pull(u,dyn);
 	shade_draw_swipe(u,dyn);
@@ -642,7 +673,7 @@ void ui_draw_over(struct server *s){
 	symbols_draw(u,dyn);
 	call_draw(s,dyn);
 	pmenu_draw(u,dyn);
-	if(u->dirty_y1>u->dirty_y0){u->dirty=true;}
+	ui_atlas_upload(u);
 	draw_dynamic(u,dyn);
 	end(s);
 }
@@ -714,6 +745,7 @@ void ui_init(struct server *s){
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
 	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,ATLAS_W,ATLAS_H,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+	theme_load();
 	config_get("wallpaper",u->wall_conf,sizeof(u->wall_conf));
 	wallpaper(u);
 	level_restore();

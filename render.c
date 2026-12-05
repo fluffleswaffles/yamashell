@@ -214,6 +214,8 @@ bool renderer_frame(struct server *s){
 #ifndef YAMASHELL_HOST
 	if(!eglMakeCurrent(s->egl_display,s->egl_surface,s->egl_surface,s->egl_context)){return false;}
 #endif
+	/* a stale upload or draw error is not the frame's fault */
+	while(glGetError()!=GL_NO_ERROR){}
 	glClearColor(.04f, .06f, .08f, 1.f); glClear(GL_COLOR_BUFFER_BIT);
 	if(ui_draw_under(s)){
 		wl_list_for_each(v, &s->surfaces, link){
@@ -236,7 +238,11 @@ bool renderer_frame(struct server *s){
 	}
 #endif
 	if(!eglSwapBuffers(s->egl_display,s->egl_surface)){return false;}
-	if(glGetError()!=GL_NO_ERROR){return false;}
+	GLenum err=glGetError();
+	if(err!=GL_NO_ERROR){
+		static int told;
+		if(told++<8){fprintf(stderr,"yamashell: GL error %#x in a frame\n",err);}
+	}
 	s->present_ms+=(uint32_t)(milliseconds()-started);
 	s->frames++;
 	return true;

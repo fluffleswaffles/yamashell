@@ -8,6 +8,7 @@
 #include <linux/input.h>
 #include "ui.h"
 #include "config.h"
+#include "haptics.h"
 #include "apps/common/messages.h"
 #include "apps/common/contacts.h"
 
@@ -23,7 +24,8 @@ static void notice(const char *app,const char *title,const char *body,bool criti
 
 static void action(struct server *s,bool answer){
 	struct ui *u=s->ui;
-	sound_stop(u->ring_pid);u->ring_pid=0;
+	sound_stop(u->ring_pid);u->ring_pid=0;haptics_ring(false);
+	haptics_play(answer ? HAPTIC_CONFIRM : HAPTIC_CLICK);
 	if(u->call_pid>1){if(!answer){kill(-u->call_pid,SIGTERM);}return;}
 	pid_t pid=fork();
 	if(pid==0){
@@ -71,6 +73,7 @@ static int poll_call(void *data){
 	if(u->ring_pid>1 && kill(u->ring_pid,0)){u->ring_pid=0;}
 	if(ringing(u) && u->call_pid<=1){if(u->ring_pid<=1){u->ring_pid=sound_play(true);}}
 	else{sound_stop(u->ring_pid);u->ring_pid=0;}
+	haptics_ring(ringing(u) && u->call_pid<=1);
 	float ring=ringing(u) ? (u->call_ring.to>.5f ? 0 : 1) : 0;
 	if(ring!=u->call_ring.to){spring_to(&u->call_ring,ring);schedule_repaint(s,true);}
 	snprintf(path,sizeof(path),"%s/failed",directory);
@@ -83,17 +86,20 @@ static int poll_call(void *data){
 		notice("Phone","Modem unavailable",failed==1 ? "Call status is temporarily unavailable. The modem has not been restarted." : failed==3 ? "The modem runtime stopped. A fresh Linux boot is required." : "The modem could not be activated.",failed==3);
 	}
 	u->modem_failed=failed;
-	static unsigned checked;static bool loaded;static char latest[48];
+	/* by id, not the newest time: a late SMS carries its older network time */
+	static unsigned checked;static bool loaded;static uint64_t seen[MESSAGE_LIMIT];static int nseen;
 	if(milliseconds()-checked>2000){
 		checked=milliseconds();struct message *messages=calloc(MESSAGE_LIMIT,sizeof(*messages));
 		if(messages){
-			int n=messages_load(messages,MESSAGE_LIMIT),i=n-1;
-			while(i>=0 && messages[i].outgoing){i--;}
-			if(i>=0){
-				if(loaded && strcmp(latest,messages[i].id)){notice("Messages","New message",messages[i].number,false);}
-				snprintf(latest,sizeof(latest),"%s",messages[i].id);
+			int n=messages_load(messages,MESSAGE_LIMIT),fresh=-1,count=0;static uint64_t now[MESSAGE_LIMIT];
+			for(int i=0;i<n;i++){
+				if(messages[i].outgoing){continue;}
+				uint64_t h=1469598103934665603ULL;for(const char *p=messages[i].id;*p;p++){h=(h^(unsigned char)*p)*1099511628211ULL;}
+				bool known=false;for(int k=0;k<nseen;k++){if(seen[k]==h){known=true;break;}}
+				if(!known){fresh=i;}now[count++]=h;
 			}
-			loaded=true;free(messages);
+			if(loaded && fresh>=0){notice("Messages","New message",messages[fresh].number,false);}
+			memcpy(seen,now,count*sizeof(*now));nseen=count;loaded=true;free(messages);
 		}
 	}
 	wl_event_source_timer_update(u->call_poll,500);return 0;
@@ -123,7 +129,7 @@ void call_draw(struct server *s,struct layer *l){
 	struct ui *u=s->ui;float a=clampf(u->call_show.x,0,1);if(a<=0){return;}
 	float dy=(1-u->call_show.x)*28,cx=screen_w/2.f,cy=80+dy,r=38+6*u->call_ring.x;
 	rect(l,0,0,screen_w,screen_h,0,rgb(0x1f1f1f,a),rgb(0x080808,a));
-	rect(l,cx-r,cy-r,2*r,2*r,r,rgb(0x3cb2ff,.08f*a),rgb(0x0b72c9,.08f*a));
+	rect(l,cx-r,cy-r,2*r,2*r,r,rgb(theme_accent,.08f*a),rgb(theme_accent2,.08f*a));
 	icon(u,l,cx,cy,0xe7fd,42,white(a));
 	const char *name=contacts_name(u->caller);char shown[128];fit_text(u,F_LIGHT,name,30,screen_w-40,shown,sizeof(shown));
 	text(u,l,F_LIGHT,cx,150+dy,shown,30,white(a),1);

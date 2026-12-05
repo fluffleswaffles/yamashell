@@ -41,8 +41,13 @@ static int repaint(void *data){
 	wl_list_for_each(v, &s->surfaces, link){if(surface_visible(v)){callbacks_finish(&v->callbacks, true);}}
 	wl_display_flush_clients(s->display);
 	if(s->dirty && !renderer_frame(s)){
-		fprintf(stderr, "yamashell: frame failed (EGL %#x)\n", eglGetError());
-		wl_display_terminate(s->display); return 0;
+		/* a busy VC or a lost update must not take the session down: retry */
+		static uint32_t last_error;
+		uint32_t now=milliseconds();
+		if(now-last_error>=1000){fprintf(stderr, "yamashell: frame failed (EGL %#x), retrying\n", eglGetError());last_error=now;}
+		s->dirty=true;s->repaint_pending=true;
+		wl_event_source_timer_update(s->repaint,100);
+		return 0;
 	}
 	s->dirty=false;
 	/* done*/
@@ -85,6 +90,16 @@ void surface_focus(struct surface *v){
 	}
 	wl_list_insert_list(s->surfaces.prev,&group);
 	input_focus(s,v);schedule_repaint(s,true);
+}
+
+void surface_activate(struct server *s, bool on){
+	struct surface *v=s->focus;
+	if(!v || !v->xdg || !v->role || v->parent || !v->configured || v->activated==on){return;}
+	uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
+	struct wl_array a={on ? sizeof(states) : sizeof(states[0]),sizeof(states),states};
+	v->activated=on; v->configure_serial=wl_display_next_serial(s->display);
+	xdg_toplevel_send_configure(v->role, screen_w,screen_h-s->inset,&a);
+	xdg_surface_send_configure(v->xdg,v->configure_serial);
 }
 
 void surface_focus_next(struct server *s){
@@ -380,7 +395,8 @@ static void commit(struct wl_client *c, struct wl_resource *r){
 	if(v->xdg && !v->configured){
 		if(v->pending.attached && v->pending.buffer){wl_resource_post_error(v->xdg, XDG_SURFACE_ERROR_UNCONFIGURED_BUFFER, "buffer before initial configure"); return;}
 		if(!v->role){return;}
-		v->configured=true; v->configure_serial=wl_display_next_serial(v->server->display);
+		v->configured=true; v->configure_serial=v->configure_base=wl_display_next_serial(v->server->display);
+		v->activated=true;
 		if(!v->parent){
 			uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
 			struct wl_array a={sizeof(states),sizeof(states),states};

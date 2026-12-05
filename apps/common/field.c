@@ -25,7 +25,7 @@ bool field_text(struct field *f,const char *value){
 	unsigned n=strlen(value),length=strlen(f->value);
 	if(!n || length+n>=f->capacity){return false;}
 	for(unsigned i=0;i<n;i++){
-		if(f->numeric){if((value[i]<'0' || value[i]>'9') && !(value[i]=='+' && f->cursor==0 && i==0 && f->value[0]!='+')){return false;}}
+		if(f->numeric){if((value[i]<'0' || value[i]>'9') && value[i]!='*' && value[i]!='#' && !(value[i]=='+' && f->cursor==0 && i==0 && f->value[0]!='+')){return false;}}
 		else if((unsigned char)value[i]<32 && value[i]!='\n'){return false;}
 	}
 	if(f->numeric && f->cursor==0 && f->value[0]=='+' && value[0]!='+'){return false;}

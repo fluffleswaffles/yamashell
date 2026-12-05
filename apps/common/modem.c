@@ -21,6 +21,25 @@ bool modem_number(const char *s){
 	return n>=3;
 }
 
+bool modem_dial_number(const char *s){
+	if(s && *s=='+'){return modem_number(s);}
+	size_t n=s ? strlen(s) : 0;
+	if(n<3 || n>20){return false;}
+	for(;*s;s++){if(*s<'0' || *s>'9'){return false;}}
+	return true;
+}
+
+bool modem_sms_number(const char *s){
+	if(s && *s=='+'){return modem_number(s);}
+	unsigned n=0;
+	if(!s){return false;}
+	for(;*s;s++){if(*s<'0' || *s>'9' || ++n>20){return false;}}
+	return n>=2;
+}
+
+static unsigned sms_type;
+void modem_sms_type(unsigned type){sms_type=type;}
+
 void modem_backspace(char *s){
 	size_t n=strlen(s);
 	if(!n){return;}
@@ -44,7 +63,8 @@ static void status(struct modem_job *j,const char *s){snprintf(j->status,sizeof(
 
 bool modem_job_start(struct modem_job *j,enum modem_action action,const char *number,const char *body){
 	if(j->running){return false;}
-	if((action==MODEM_CALL || action==MODEM_SMS) && !modem_number(number)){status(j,"Enter an international number starting with +");return false;}
+	if(action==MODEM_CALL && !modem_dial_number(number)){status(j,"Enter a phone number");return false;}
+	if(action==MODEM_SMS && !modem_sms_number(number)){status(j,"Enter a phone number");return false;}
 	if(action==MODEM_SMS && (!body || !*body)){status(j,"Enter a message first");return false;}
 	const char *name=action==MODEM_CALL ? "modem-call" : action==MODEM_SMS ? "modem-sms" : "modem-status";
 	char path[512];const char *directory="/usr/bin";
@@ -67,6 +87,7 @@ bool modem_job_start(struct modem_job *j,enum modem_action action,const char *nu
 		if(dup2(pipefd[1],1)<0 || dup2(pipefd[1],2)<0){_exit(126);}
 		if(pipefd[1]>2){close(pipefd[1]);}
 		fcntl(1,F_SETFD,0);fcntl(2,F_SETFD,0);
+		if(action==MODEM_SMS && sms_type && *number!='+'){char type[8];snprintf(type,sizeof(type),"%02x",sms_type&0xff);setenv("MODEM_SMS_TYPE",type,1);}
 		char *const call[]={path,(char *)number,NULL};
 		char *const sms[]={path,(char *)number,(char *)body,NULL};
 		char *const query[]={path,NULL};
@@ -74,7 +95,7 @@ bool modem_job_start(struct modem_job *j,enum modem_action action,const char *nu
 		_exit(127);
 	}
 	close(pipefd[1]);
-	*j=(struct modem_job){.pid=pid,.fd=pipefd[0],.action=action,.running=true};
+	*j=(struct modem_job){.pid=pid,.fd=pipefd[0],.action=action,.running=true};sms_type=0;
 	status(j,action==MODEM_CALL ? "Calling..." : action==MODEM_SMS ? "Submitting message..." : "Checking the modem...");
 	return true;
 }
@@ -82,7 +103,12 @@ bool modem_job_start(struct modem_job *j,enum modem_action action,const char *nu
 static void line(struct modem_job *j){
 	j->line[j->used]=0;
 	if(strstr(j->line,"DELIVERED: matching recipient and message reference")){j->delivered=true;status(j,"Delivered: confirmed by the network");}
-	else if(strstr(j->line,"SMSC accepted")){j->accepted=true;status(j,"Accepted by SMSC; waiting for delivery");}
+	else if(strstr(j->line,"SMSC accepted")){
+		const char *r=strstr(j->line,"reference ");unsigned ref;
+		if(r && sscanf(r+10,"%u",&ref)==1 && ref<256 && j->refs<sizeof(j->ref)){j->ref[j->refs++]=ref;}
+		j->accepted=true;status(j,"Accepted by SMSC; waiting for delivery");
+	}
+	else if(strstr(j->line,"SMS submit failed")){j->failed=true;status(j,"The SMSC refused the message");}
 	else if(strstr(j->line,"speech output policy accepted")){status(j,"Speech audio configured");}
 	else if(j->action==MODEM_STATUS && strstr(j->line,"42 0e f0 01 08 04 02 01")){status(j,"Modem ready; no calls listed");}
 	j->used=0;
@@ -104,7 +130,9 @@ bool modem_job_poll(struct modem_job *j){
 	if(j->used){line(j);}close(j->fd);j->fd=-1;j->running=false;j->pid=0;
 	j->result=WIFEXITED(result) ? WEXITSTATUS(result) : 128+WTERMSIG(result);
 	if(j->action==MODEM_SMS){
-		if(!j->delivered){status(j,j->accepted ? "Delivery unconfirmed; SMSC accepted the message" : "Send unconfirmed; no automatic retry");}
+		/* a sender that failed is not "unconfirmed" */
+		if(!j->delivered && !j->accepted && j->result){char t[64];snprintf(t,sizeof(t),"Not sent (modem error %d)",j->result);status(j,t);}
+		else if(!j->delivered){status(j,j->accepted ? "Delivery unconfirmed; SMSC accepted the message" : "Send unconfirmed; no automatic retry");}
 	}
 	else if(j->result){status(j,"Modem unavailable or call failed");}
 	else if(j->action==MODEM_CALL){status(j,"Call ended");}

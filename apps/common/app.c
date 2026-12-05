@@ -55,7 +55,7 @@ static struct{
 	struct tex tex[TEXTURES];int ntex;
 	struct vtx v[QUADS*4];int nq,first;
 	int pw,ph,touch;uint32_t last;
-	bool configured,quit,redraw,moving,resized,focused,caret;
+	bool configured,quit,redraw,moving,resized,focused,caret,activated;
 	uint32_t edited;
 }a={.pw=640,.ph=450,.touch=-1};
 /* clip in physical pixels */
@@ -68,6 +68,7 @@ void app_redraw(void){a.redraw=true;}
 bool app_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500 && !modal_shown();}
 void app_quit(void){a.quit=true;}
 bool app_focused(void){return a.focused;}
+bool app_activated(void){return a.activated;}
 __attribute__((weak)) void app_text(const char *utf8){(void)utf8;}
 
 /* drawing */
@@ -441,7 +442,11 @@ static const struct xdg_wm_base_listener wm_listener={ping};
 static void xdg_configure(void *data,struct xdg_surface *x,uint32_t serial){(void)data;xdg_surface_ack_configure(x,serial);a.configured=true;a.redraw=true;}
 static const struct xdg_surface_listener xdg_listener={xdg_configure};
 static void top_configure(void *data,struct xdg_toplevel *t,int32_t w,int32_t h,struct wl_array *states){
-	(void)data;(void)t;(void)states;
+	(void)data;(void)t;
+	/* the shell takes ACTIVATED away while its own UI (shade, menus, lock, calls) is over the window */
+	bool on=false;uint32_t *st;
+	wl_array_for_each(st,states){if(*st==XDG_TOPLEVEL_STATE_ACTIVATED){on=true;}}
+	if(on!=a.activated){a.activated=on;a.redraw=true;}
 	if(w>0 && h>0 && (w!=a.pw || h!=a.ph)){a.pw=w;a.ph=h;a.resized=a.win!=NULL;}
 	app_w=(int)lroundf(a.pw/app_scale);app_h=(int)lroundf(a.ph/app_scale);
 }
@@ -483,6 +488,7 @@ static void pump(void){
 int app_run(const char *title,const char *id){
 	struct sigaction action={.sa_handler=stop};sigemptyset(&action.sa_mask);
 	sigaction(SIGTERM,&action,NULL);sigaction(SIGINT,&action,NULL);
+	theme_load();
 	a.display=wl_display_connect(NULL);
 	if(!a.display){fprintf(stderr,"%s: no wayland display\n",id);return 1;}
 	struct wl_registry *registry=wl_display_get_registry(a.display);

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <linux/input.h>
 #include "app.h"
+#include "haptics.h"
 
 #define PAD 20
 #define LINES 8
@@ -121,7 +122,7 @@ bool modal_touch(int state,double x,double y){
 	if(state==T_MOVE){m.tx=x;m.ty=y;if(m.pressed>=0 && button_at(x,y)!=m.pressed){spring_to(&m.press,0);}return true;}
 	int b=button_at(m.tx,m.ty);
 	spring_to(&m.press,0);
-	if(m.pressed>=0 && b==m.pressed){finish(b);}
+	if(m.pressed>=0 && b==m.pressed){haptics_play(HAPTIC_CLICK);finish(b);}
 	else if(m.outside && b<0){finish(-1);}
 	m.pressed=-1;
 	return true;

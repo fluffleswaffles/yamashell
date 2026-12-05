@@ -112,7 +112,7 @@ void app_draw(void){
 		list.max=fmaxf(0,90+nfiles*62+12-app_h);
 		for(int i=0;i<nfiles;i++){
 			float y=90+i*62-list.x;if(y+62<84 || y>app_h){continue;}
-			if(keys && selected==i){fill(8,y,app_w-16,58,10,0x144c80,0x08335c,.35f);}
+			if(keys && selected==i){fill(8,y,app_w-16,58,10,C_SELECT,C_SELECT2,.35f);}
 			icon(32,y+29,files[i].directory ? 0xe2c7 : 0xe24d,24,C_WHITE,.8f);text(F_TEXT,58,y+35,files[i].name,18,C_WHITE,1,0);
 		}
 		clip(0,0,app_w,app_h);return;

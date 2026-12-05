@@ -7,6 +7,7 @@
 #include "modem.h"
 #include "messages.h"
 #include "contacts.h"
+#include "haptics.h"
 
 #define TOP 70
 #define ROW 74
@@ -67,9 +68,17 @@ static void open_thread(int index){
 
 static void close_thread(void){spring_to(&slide,0);spring_to(&press,0);tracking=dragged=false;}
 
+static unsigned reply_type(void){
+	unsigned type=0;
+	for(int i=0;i<count;i++){if(!history[i].outgoing && history[i].type && !strcmp(history[i].number,number)){type=history[i].type;}}
+	return type ? type : message_type(number);
+}
+
 static void confirmed(int answer){
-	if(answer!=1 || !modem_job_start(&job,MODEM_SMS,number,draft)){return;}
-	pending=(struct message){.outgoing=1,.status=MESSAGE_PENDING};
+	if(answer!=1){return;}
+	unsigned type=reply_type();modem_sms_type(type);
+	if(!modem_job_start(&job,MODEM_SMS,number,draft)){return;}
+	pending=(struct message){.outgoing=1,.status=MESSAGE_PENDING,.type=type};
 	snprintf(pending.number,sizeof(pending.number),"%s",number);
 	snprintf(pending.body,sizeof(pending.body),"%s",draft);
 	saving=message_save(&pending);draft[0]=0;field_end(&body);reload();follow=true;compose=C_BODY;
@@ -78,7 +87,11 @@ static void confirmed(int answer){
 static void send_message(void){
 	if(job.running){return;}
 	if(compose==C_CONTACTS){compose=C_TO;}
-	if(!modem_number(number)){compose=C_TO;return;}
+	if(!modem_sms_number(number)){
+		const char *ok[]={"OK"};
+		if(message_sender(number) && *number!='+'){modal("No reply","This sender is a name, not a number; it cannot receive replies.",ok,1,NULL);return;}
+		compose=C_TO;return;
+	}
 	if(!*draft){compose=C_BODY;return;}
 	char text[160];const char *buttons[]={"Cancel","Send"};
 	snprintf(text,sizeof(text),"Send to %s?\nLong messages use multiple SMS parts. Network charges may apply.",number);
@@ -112,7 +125,7 @@ static void draw_list(void){
 	if(!nthreads){icon(app_w/2,app_h*.45f,I_CHAT,48,C_WHITE,.25f);text(F_TEXT,app_w/2,app_h*.45f+48,"No conversations yet",18,C_WHITE,.5f,1);}
 	for(int j=0;j<nthreads;j++){
 		float y=TOP+j*ROW-list.x;if(y+ROW<0 || y>app_h){continue;}
-		if(keys && selected==j){fill(8,y,app_w-16,66,10,0x144c80,0x08335c,.35f);}
+		if(keys && selected==j){fill(8,y,app_w-16,66,10,C_SELECT,C_SELECT2,.35f);}
 		struct message *m=&history[threads[j]];
 		fill(20,y+11,44,44,12,C_TILE,C_TILE2,1);icon(42,y+33,I_PERSON,26,C_WHITE,.85f);
 		text(F_TEXT,76,y+25,contacts_name(m->number),20,C_WHITE,1,0);
@@ -144,9 +157,10 @@ static void draw_chat(void){
 		if(y+h>top && y<end){
 			fill(x,y,w,h,10,m->outgoing ? 0x17558b : C_TILE,m->outgoing ? 0x103b61 : C_TILE2,1);
 			wrapped(m->body,x+12,y+24,w-24,true);
-			const char *state=!m->outgoing ? "Received" : m->status==MESSAGE_PENDING ? "Sending" : m->status==MESSAGE_SENT ? "Delivered" : "Unconfirmed";
+			const char *state=!m->outgoing ? "Received" : m->status==MESSAGE_PENDING ? "Sending" : m->status==MESSAGE_SENT ? "Delivered" :
+				m->status==MESSAGE_FAILED ? "Not delivered" : m->refs ? "Sent" : "Unconfirmed";
 			text(F_TEXT,x+w-(m->outgoing ? 31 : 12),y+h-9,state,12,C_WHITE,.55f,2);
-			if(m->outgoing){icon(x+w-16,y+h-13,m->status==MESSAGE_PENDING ? I_PENDING : m->status==MESSAGE_SENT ? I_DONE : I_ERROR,15,C_WHITE,.65f);}
+			if(m->outgoing){icon(x+w-16,y+h-13,m->status==MESSAGE_PENDING || (m->status==MESSAGE_UNCONFIRMED && m->refs) ? I_PENDING : m->status==MESSAGE_SENT ? I_DONE : I_ERROR,15,C_WHITE,.65f);}
 		}
 		y+=h+8;
 	}
@@ -168,7 +182,7 @@ static void draw_picker(void){
 	if(!ncontacts){text(F_TEXT,app_w/2,app_h/2,"No contacts yet",18,C_WHITE,.6f,1);}
 	for(int i=0;i<ncontacts;i++){
 		float y=66+i*64-contact_list.x;if(y+64<60 || y>app_h){continue;}
-		if(keys && contact_selected==i){fill(8,y,app_w-16,60,10,0x144c80,0x08335c,.35f);}
+		if(keys && contact_selected==i){fill(8,y,app_w-16,60,10,C_SELECT,C_SELECT2,.35f);}
 		icon(32,y+28,I_PERSON,24,C_WHITE,.8f);text(F_TEXT,58,y+25,contacts[i].name,19,C_WHITE,1,0);
 		text(F_TEXT,58,y+48,contacts[i].number,15,C_WHITE,.6f,0);
 	}
@@ -190,12 +204,19 @@ void app_draw(void){
 }
 
 bool app_step(float dt){
-	bool was=job.running;modem_job_poll(&job);
+	modem_job_poll(&job);
+	/* each part's reference is on disk as soon as the SMSC gives it: a quick report finds it */
+	if(saving && job.refs>pending.refs){pending.refs=job.refs;memcpy(pending.ref,job.ref,sizeof(pending.ref));message_merge(&pending);message_save(&pending);}
 	bool moving=spring_step(&slide,dt,260);moving|=spring_step(&press,dt,900);
 	moving|=spring_step(&picker,dt,260);
 	if(!dragged){scroll_step(&contact_list,dt);moving|=scroll_moving(&contact_list);}
 	if(!dragged){scroll_step(&list,dt);scroll_step(&chat,dt);moving|=scroll_moving(&list) || scroll_moving(&chat);}
-	if(was && !job.running && saving){pending.status=job.delivered ? MESSAGE_SENT : MESSAGE_UNCONFIRMED;message_save(&pending);saving=false;reload();return true;}
+	if(!job.running && saving){
+		if(job.delivered){haptics_play(HAPTIC_CONFIRM);}
+		pending.status=job.delivered ? MESSAGE_SENT : job.failed ? MESSAGE_FAILED : MESSAGE_UNCONFIRMED;
+		pending.refs=job.refs;memcpy(pending.ref,job.ref,sizeof(pending.ref));if(job.delivered){pending.delivered=(1u<<job.refs)-1;}
+		message_merge(&pending);message_save(&pending);saving=false;reload();return true;
+	}
 	if(app_ms()-checked>2000){checked=app_ms();int previous=count;bool at_end=chat.x>=chat.max-4;reload();if(previous!=count){follow=at_end;return true;}}
 	return moving;
 }
@@ -296,5 +317,13 @@ void app_text(const char *utf8){
 
 int main(void){
 	field_init(&recipient,number,sizeof(number),true);field_init(&body,draft,sizeof(draft),false);
-	reload();int result=app_run("Messages","yamashell-messages");modem_job_close(&job);return result;
+	reload();int result=app_run("Messages","yamashell-messages");
+	/* the helper goes on sending without us: what it reported so far, and the report decides */
+	if(saving){
+		modem_job_poll(&job);
+		if(job.running || !job.delivered){pending.status=job.failed ? MESSAGE_FAILED : MESSAGE_UNCONFIRMED;}
+		else{pending.status=MESSAGE_SENT;pending.delivered=(1u<<job.refs)-1;}
+		pending.refs=job.refs;memcpy(pending.ref,job.ref,sizeof(pending.ref));message_merge(&pending);message_save(&pending);
+	}
+	modem_job_close(&job);return result;
 }
