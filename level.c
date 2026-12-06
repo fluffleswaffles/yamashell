@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* brightness: the first /sys/class/backlight device (rapuyama-vc on the E6, DCS 0x51 to the panel).
- * volume: the PCM backend reads this saved percentage while streaming. vibra: haptics.c scales by it */
+ * volumes: the PCM backend copies them onto its ALSA softvol controls. vibra: haptics.c scales by it */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ static int backlight(const char *name,char *path,size_t n){
 	return ok;
 }
 
-static const char *const keys[LEVEL_COUNT]={"brightness","volume","vibra_strength"};
+static const char *const keys[LEVEL_COUNT]={"brightness","volume","vibra_strength","ring_volume","notification_volume","alarm_volume"};
 
 int level_get(int which){
 	char path[300];int v,max;

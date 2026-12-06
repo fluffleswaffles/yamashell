@@ -42,7 +42,7 @@ enum{K_NONE,K_STYLE,K_APPS,K_ABOUT,K_LANGUAGE,K_DISPLAY,K_LOCK,K_SOUND};
 struct section{const char *title,*sub;uint32_t icon;int level,kind;struct{const char *title;uint32_t icon;}rows[4];};
 static const struct section sections[]={
 	{"Connections","Wi-Fi, Bluetooth, SIM",0xe63e,-1,K_NONE,{{"Wi-Fi",0xe63e},{"Bluetooth",0xe1a7},{"SIM",0xe32b}}},
-	{"Sounds and vibration","Volume, vibration",0xe050,LEVEL_VOLUME,K_SOUND,{{0}}},
+	{"Sounds and vibration","Volumes, vibration",0xe050,LEVEL_VOLUME,K_SOUND,{{0}}},
 	{"Notifications","App notifications",0xe7f4,-1,K_NONE,{{0}}},
 	{"Display","Brightness, screen timeout",0xe1ac,LEVEL_BRIGHTNESS,K_DISPLAY,{{0}}},
 	{"Style","Wallpapers, color accent",0xe40a,-1,K_STYLE,{{0}}},
@@ -86,7 +86,7 @@ static const struct{const char *title,*conf,*none;int def,times[7];}pickers[]={
 };
 static int picking=-1;
 struct hit{int act,arg;float x,y,w,h;};
-enum{G_NONE,G_TAP,G_SCROLL,G_SLIDER};
+enum{G_NONE,G_TAP,G_SCROLL,G_SLIDER,G_PRESS};
 
 static struct hit *hits;
 static int nhits,cap_hits,page=-1,focus=-1,pressed=-1,gesture;
@@ -94,6 +94,7 @@ static bool keys;
 
 /* sub: an app's page over the apps list, the same way a page goes over the list */
 static struct spring slide,sub,press,knob,pick,shown[LEVEL_COUNT];
+static int knob_level=-1;
 static struct scroll list,pagel,subl;
 /* level.c reads files, once per page and change, not per frame */
 static int levels[LEVEL_COUNT];
@@ -156,12 +157,13 @@ static void slider(float ox,float y,int k,uint32_t cp,bool front){
 
 	if(front && v>=0){hit(H_SLIDER,k,tx-12,y,tw+24,SLIDER_H);}
 	tile(ox+16,y+12,44,cp,a);
-	text(F_TEXT,tx,y+31,k==LEVEL_BRIGHTNESS ? "Brightness" : k==LEVEL_VOLUME ? "Volume" : "Vibration strength",19,C_WHITE,a,0);
+	static const char *const titles[LEVEL_COUNT]={"Brightness","Media","Vibration strength","Ringtone","Notifications","Alarms"};
+	text(F_TEXT,tx,y+31,titles[k],19,C_WHITE,a,0);
 	if(v>=0){snprintf(buf,sizeof(buf),"%d%%",v);}
 	text(F_TEXT,ox+app_w-24,y+31,v>=0 ? buf : "Not available",15,C_WHITE,.65f*a,2);
 	fill(tx,cy-3,tw,6,3,C_TRACK,C_TRACK,a);
 	if(v<0){return;}
-	float f=tw*clampf(shown[k].x,0,100)/100,r=10+3*knob.x;
+	float f=tw*clampf(shown[k].x,0,100)/100,r=10+3*(k==knob_level ? knob.x : 0);
 	fill(tx,cy-3,f,6,3,C_ACCENT,C_ACCENT2,1);
 	fill(tx+f-r,cy-r,2*r,2*r,r,C_WHITE,C_WHITE,1);
 }
@@ -334,8 +336,10 @@ static void aod_toggle(void){
 
 #define C_VIBRA 19
 #define C_TOUCH 20
+static const struct{int level;uint32_t icon;}sound_levels[]={{LEVEL_RING,0xe0d1},{LEVEL_NOTIFY,0xe7f4},{LEVEL_ALARM,0xe855},{LEVEL_VIBRA,0xe62d}};
+#define NSOUND_LEVELS (int)(sizeof(sound_levels)/sizeof(*sound_levels))
 static void draw_sound(float ox,float y,bool front){
-	slider(ox,y,LEVEL_VIBRA,0xe62d,front);y+=SLIDER_H;
+	for(int i=0;i<NSOUND_LEVELS;i++){slider(ox,y,sound_levels[i].level,sound_levels[i].icon,front);y+=SLIDER_H;}
 	separator(ox+16,y-1,ox+app_w);
 	choice(ox,y,ROW,C_VIBRA,"Vibration","Calls and notifications",vibra,1,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
 	choice(ox,y,ROW,C_TOUCH,"Touch vibration","Clicks and textures as you touch and drag",touch_vibra,vibra ? 1 : .42f,front);y+=ROW;
@@ -657,7 +661,7 @@ bool app_step(float dt){
 	}
 
 	if(page>=0 && sections[page].level>=0){int k=sections[page].level,v=levels[k];shown[k].to=v<0 ? 0 : (float)v;}
-	if(page>=0 && sections[page].kind==K_SOUND){shown[LEVEL_VIBRA].to=(float)levels[LEVEL_VIBRA];}
+	if(page>=0 && sections[page].kind==K_SOUND){for(int i=0;i<NSOUND_LEVELS;i++){int k=sound_levels[i].level;shown[k].to=(float)levels[k];}}
 	for(int k=0;k<LEVEL_COUNT;k++){
 
 		if(gesture==G_SLIDER){shown[k].x=shown[k].to;shown[k].v=0;}
@@ -692,7 +696,7 @@ static void open_page(int i){
 	}
 
 	if(sections[i].kind==K_LOCK){aod=config_aod();}
-	if(sections[i].kind==K_SOUND){int k=LEVEL_VIBRA,l=levels[k]=level_get(k);shown[k]=(struct spring){l,0,l};}
+	if(sections[i].kind==K_SOUND){for(int j=0;j<NSOUND_LEVELS;j++){int k=sound_levels[j].level,l=levels[k]=level_get(k);shown[k]=(struct spring){l,0,l};}}
 	if(sections[i].kind==K_SOUND){char v[8];vibra=!config_get("vibra",v,sizeof(v)) || atoi(v);touch_vibra=!config_get("touch_vibra",v,sizeof(v)) || atoi(v);}
 	if(sections[i].level>=0){int k=sections[i].level,v=levels[k]=level_get(k);shown[k]=(struct spring){v,0,v};}
 	if(sections[i].kind==K_LANGUAGE){
@@ -836,15 +840,16 @@ void app_touch(int state,double x,double y){
 	if(state==T_DOWN){
 		struct hit *h=hit_at(x,y);
 		down_x=x;down_y=y;last_y=y;vel=0;move_time=app_ms();keys=false;
-		gesture=h && h->act==H_SLIDER ? G_SLIDER : G_TAP;
-		if(gesture==G_SLIDER){focus=(int)(h-hits);set_slider(h,x);spring_to(&knob,1);}
+		gesture=h && h->act==H_SLIDER ? G_PRESS : G_TAP;
+		if(gesture==G_PRESS){focus=(int)(h-hits);knob_level=h->arg;}
 		else if(h && (h->act==H_OPEN || h->act==H_WALL || h->act==H_APP || h->act==H_CHOICE || h->act==H_KEY || h->act==H_PICK || h->act==H_ACCENT || h->act==H_LANG || h->act==H_CAT)){pressed=h->act==H_KEY ? 16+h->arg : h->arg;press=(struct spring){1,0,1};}
 		scroller()->v=0;
 		return;
 	}
 	if(state==T_MOVE){
 		if(gesture==G_SLIDER){set_slider(&hits[focus],x);return;}
-		if(gesture==G_TAP && (fabs(y-down_y)>10 || fabs(x-down_x)>10)){
+		if(gesture==G_PRESS && fabs(x-down_x)>10 && fabs(x-down_x)>fabs(y-down_y)){gesture=G_SLIDER;set_slider(&hits[focus],x);spring_to(&knob,1);return;}
+		if((gesture==G_TAP || gesture==G_PRESS) && (fabs(y-down_y)>10 || fabs(x-down_x)>10)){
 			spring_to(&press,0);
 			gesture=fabs(y-down_y)>fabs(x-down_x) ? G_SCROLL : G_NONE;
 			scroll_from=scroller()->x+(float)(y-down_y);
@@ -853,6 +858,7 @@ void app_touch(int state,double x,double y){
 		return;
 	}
 	struct hit *h=gesture==G_TAP ? hit_at(down_x,down_y) : NULL;
+	if(gesture==G_PRESS){set_slider(&hits[focus],x);}
 	if(gesture==G_SCROLL){scroller()->v=(float)vel;}
 	spring_to(&knob,0);spring_to(&press,0);
 	gesture=G_NONE;

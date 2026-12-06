@@ -71,9 +71,9 @@ static int poll_call(void *data){
 	}
 	if(changed || (shown && u->call_started)){u->dirty=true;schedule_repaint(s,true);}
 	if(u->ring_pid>1 && kill(u->ring_pid,0)){u->ring_pid=0;}
-	if(ringing(u) && u->call_pid<=1){if(u->ring_pid<=1){u->ring_pid=sound_play(true);}}
+	if(ringing(u) && u->call_pid<=1){if(u->ring_pid<=1){u->ring_pid=sound_play(SOUND_RING);}}
 	else{sound_stop(u->ring_pid);u->ring_pid=0;}
-	haptics_ring(ringing(u) && u->call_pid<=1);
+	haptics_ring(ringing(u) && u->call_pid<=1 && !sound_dnd());
 	float ring=ringing(u) ? (u->call_ring.to>.5f ? 0 : 1) : 0;
 	if(ring!=u->call_ring.to){spring_to(&u->call_ring,ring);schedule_repaint(s,true);}
 	snprintf(path,sizeof(path),"%s/failed",directory);

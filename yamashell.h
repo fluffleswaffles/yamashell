@@ -136,8 +136,15 @@ void notify_init(struct server *s);
 void notify_finish(void);
 int notify_list(const struct note **out);
 void notify_close(uint32_t id);
-pid_t sound_play(bool ring);
+/* sound modes: 0=normal, 1=silent (vibrate only, ring+notify=0), 2=do not disturb (no sound, no vibrate) */
+enum{SOUND_RING,SOUND_NOTIFICATION,SOUND_ALARM};
+enum{SOUND_MODE_NORMAL=0,SOUND_MODE_SILENT=1,SOUND_MODE_DND=2};
+pid_t sound_play(int kind);
+int sound_mode(void);
+bool sound_silent(void);
+bool sound_dnd(void);
 void sound_stop(pid_t pid);
+void ui_headphones_connected(struct server *s);
 /* new_id = the note that just came or changed, 0 when one only went away */
 void ui_notes_changed(struct server *s, uint32_t new_id);
 void ui_init(struct server *s);

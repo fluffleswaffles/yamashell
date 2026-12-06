@@ -201,30 +201,170 @@ static int toast_timeout(void *data){
 	return 0;
 }
 
+static const struct{int level;uint32_t icon;const char *name;}vol_rows[]={
+	{LEVEL_VOLUME,I_VOLUME,"Media"},{LEVEL_RING,I_RING,"Ringtone"},{LEVEL_NOTIFY,I_NOTE,"Notifications"},{LEVEL_ALARM,I_ALARM,"Alarms"},
+};
+#define VOL_ROWS (int)(sizeof(vol_rows)/sizeof(*vol_rows))
+#define VOL_H 76
+#define VOL_ROW 68
+#define VOL_BTN 48
+#define VOL_BTN_GAP 16
+#define VOL_PAD 24
+#define VOL_TX 74
+#define VOL_PCT_COL 84
+#define VOL_PCT_ROW 72
+#define JACK_OSD_H 58
+
+static uint32_t sound_mode_icon(int mode){
+	return mode==SOUND_MODE_DND ? I_DND : mode==SOUND_MODE_SILENT ? I_VIBRATE : I_NOTE;
+}
+
+static void sync_sound_toggle(int mode){
+	toggles[T_SILENT].on=mode!=SOUND_MODE_NORMAL;
+	toggles[T_SILENT].icon=sound_mode_icon(mode);
+	toggles[T_SILENT].name=mode==SOUND_MODE_DND ? "DND" : mode==SOUND_MODE_SILENT ? "Silent" : "Sound";
+}
+
+static void osd_panel(struct ui *u,float *x,float *y,float *w,float *h){
+	*w=fminf(screen_w-16,540);*h=VOL_H+u->osd_more.x*(VOL_ROWS-1)*VOL_ROW;
+	*x=(screen_w-*w)/2;*y=STATUS+6-(1-u->osd.x)*(STATUS+12+*h);
+}
+
+static void osd_track(struct ui *u,int i,float *tx,float *tw,float *cy){
+	float px,py,pw,ph;osd_panel(u,&px,&py,&pw,&ph);
+	*tx=px+VOL_TX;
+	if(!i){*tw=pw-VOL_TX-VOL_PCT_COL-2*VOL_BTN-VOL_BTN_GAP-VOL_PAD;*cy=py+VOL_H/2.f;}
+	else{*tw=pw-VOL_TX-VOL_PCT_ROW-VOL_PAD;*cy=py+VOL_H+(i-1)*VOL_ROW+44;}
+}
+
+static void osd_button(struct ui *u,int more,float *cx,float *cy){
+	float px,py,pw,ph;osd_panel(u,&px,&py,&pw,&ph);
+	*cx=px+pw-VOL_PAD-VOL_BTN/2.f-(more ? 0 : VOL_BTN+VOL_BTN_GAP);*cy=py+VOL_H/2.f;
+}
+
+static void osd_arm(struct server *s){
+	struct ui *u=s->ui;
+	wl_event_source_timer_update(u->osd_hide,is_open(&u->osd_more) ? 0 : OSD_MS);
+}
+
 void osd_show(struct server *s){
 	struct ui *u=s->ui;
-	u->osd_value=level_get(LEVEL_VOLUME);
-	spring_to(&u->osd,1);wl_event_source_timer_update(u->osd_hide,OSD_MS);
+	spring_to(&u->jack_osd,0);wl_event_source_timer_update(u->jack_hide,0);
+	for(int i=0;i<VOL_ROWS;i++){u->osd_levels[i]=level_get(vol_rows[i].level);}
+	spring_to(&u->osd,1);osd_arm(s);
 	schedule_repaint(s,true);
 }
 
 static int osd_timeout(void *data){
 	struct server *s=data;
-	spring_to(&s->ui->osd,0);schedule_repaint(s,true);
+	if(s->ui->osd_drag>=0 || is_open(&s->ui->osd_more)){osd_arm(s);return 0;}
+	spring_to(&s->ui->osd,0);spring_to(&s->ui->osd_more,0);schedule_repaint(s,true);
 	return 0;
+}
+
+static int jack_osd_timeout(void *data){
+	struct server *s=data;
+	spring_to(&s->ui->jack_osd,0);schedule_repaint(s,true);
+	return 0;
+}
+
+void ui_headphones_connected(struct server *s){
+	struct ui *u=s->ui;
+	if(!u){return;}
+	if(!is_open(&u->osd)){
+		spring_to(&u->jack_osd,1);
+		wl_event_source_timer_update(u->jack_hide,JACK_OSD_MS);
+	}
+	haptics_play(HAPTIC_TICK);
+	schedule_repaint(s,true);
+}
+
+static void osd_set(struct server *s,int i,double x){
+	struct ui *u=s->ui;float tx,tw,cy;osd_track(u,i,&tx,&tw,&cy);
+	int was=u->osd_levels[i],v=(int)lround((x-tx)*100/tw);
+	level_set(vol_rows[i].level,v);u->osd_levels[i]=level_get(vol_rows[i].level);
+	if((vol_rows[i].level==LEVEL_RING || vol_rows[i].level==LEVEL_NOTIFY) && u->osd_levels[i]>0 && sound_mode()!=SOUND_MODE_NORMAL){
+		config_set("silent","0");sync_sound_toggle(SOUND_MODE_NORMAL);u->dirty=true;
+	}
+	if(u->osd_levels[i]!=was){haptics_play(u->osd_levels[i]<=0 || u->osd_levels[i]>=100 ? HAPTIC_CLICK : was/10!=u->osd_levels[i]/10 ? HAPTIC_TICK : -1);}
+	schedule_repaint(s,true);
+}
+
+bool osd_touch(struct server *s,double x,double y,int state){
+	struct ui *u=s->ui;float px,py,pw,ph,bx,by;
+	if(u->locked){return false;}
+	if(!is_open(&u->osd) && u->osd_drag<0){
+		if(is_open(&u->jack_osd) && state==1 && y>=STATUS && y<=STATUS+12+JACK_OSD_H){
+			spring_to(&u->jack_osd,0);wl_event_source_timer_update(u->jack_hide,0);schedule_repaint(s,true);return true;
+		}
+		return false;
+	}
+	osd_arm(s);
+	if(u->osd_drag>=0){
+		if(state==2){osd_set(s,u->osd_drag,x);}
+		else if(state==0){u->osd_drag=-1;schedule_repaint(s,true);}
+		return true;
+	}
+	if(state!=1){return true;}
+	osd_panel(u,&px,&py,&pw,&ph);
+	if(x<px || x>=px+pw || y<py || y>=py+ph){spring_to(&u->osd,0);spring_to(&u->osd_more,0);schedule_repaint(s,true);return true;}
+	for(int more=0;more<2;more++){
+		osd_button(u,more,&bx,&by);
+		if(fabs(x-bx)>VOL_BTN/2.f+4 || fabs(y-by)>VOL_BTN/2.f+4){continue;}
+		if(more){spring_to(&u->osd_more,is_open(&u->osd_more) ? 0 : 1);haptics_play(HAPTIC_CLICK);osd_arm(s);}
+		else{
+			int next=(sound_mode()+1)%3;
+			haptics_play(next==SOUND_MODE_DND ? HAPTIC_OFF : next==SOUND_MODE_SILENT ? HAPTIC_CLICK : HAPTIC_ON);
+			shade_sound_mode(s,next);
+		}
+		schedule_repaint(s,true);
+		return true;
+	}
+	int rows=is_open(&u->osd_more) ? VOL_ROWS : 1;
+	for(int i=0;i<rows;i++){
+		float tx,tw,cy;osd_track(u,i,&tx,&tw,&cy);
+		if(fabs(y-cy)<(i ? VOL_ROW : VOL_H)/2.f && x>=tx-16 && x<=tx+tw+16){u->osd_drag=i;osd_set(s,i,x);return true;}
+	}
+	return true;
 }
 
 void osd_draw(struct ui *u,struct layer *dyn){
 	if(u->osd.x<=.01f){return;}
-	float w=fminf(screen_w-16,300),h=48,x=(screen_w-w)/2,y=STATUS+6-(1-u->osd.x)*(STATUS+12+h);
-	rect(dyn,x,y,w,h,h/2,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
-	char buf[16];int v=u->osd_value<0 ? 0 : u->osd_value;
-	snprintf(buf,sizeof(buf),"%d%%",v);
-	icon(u,dyn,x+28,y+h/2,v ? I_VOLUME : I_VOLUME_OFF,26,white(1));
-	float tx=x+54,tw=w-54-58;
-	rect(dyn,tx,y+h/2-3,tw,6,3,white(.25f),white(.25f));
-	if(v){rect(dyn,tx,y+h/2-3,tw*v/100.f,6,3,rgb(theme_accent,1),rgb(theme_accent2,1));}
-	text(u,dyn,F_TEXT,x+w-18,y+30,buf,16,white(.9f),2);
+	float px,py,pw,ph,bx,by;osd_panel(u,&px,&py,&pw,&ph);
+	rect(dyn,px,py,pw,ph,VOL_H/2.f,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+	for(int i=0;i<VOL_ROWS;i++){
+		float a=i ? clampf((u->osd_more.x-(i-1)*.25f)*4,0,1) : 1,tx,tw,cy;
+		if(a<=.01f){continue;}
+		osd_track(u,i,&tx,&tw,&cy);
+		char buf[16];int v=u->osd_levels[i]<0 ? 0 : u->osd_levels[i];
+		snprintf(buf,sizeof(buf),"%d%%",v);
+		icon(u,dyn,px+VOL_PAD+18,cy,i || v ? vol_rows[i].icon : I_VOLUME_OFF,28,white(a));
+		if(i){text(u,dyn,F_TEXT,tx,cy-18,vol_rows[i].name,16,white(.75f*a),0);}
+		rect(dyn,tx,cy-3,tw,6,3,white(.25f*a),white(.25f*a));
+		if(v){rect(dyn,tx,cy-3,tw*v/100.f,6,3,rgb(theme_accent,a),rgb(theme_accent2,a));}
+		float r=u->osd_drag==i ? 12 : 9;
+		rect(dyn,tx+tw*v/100.f-r,cy-r,2*r,2*r,r,white(a),white(a));
+		if(!i){text(u,dyn,F_TEXT,tx+tw+VOL_PCT_COL/2.f,cy+6,buf,17,white(.9f*a),1);}
+		else{text(u,dyn,F_TEXT,px+pw-VOL_PAD,cy+6,buf,17,white(.9f*a),2);}
+	}
+	int sm=sound_mode();
+	for(int more=0;more<2;more++){
+		osd_button(u,more,&bx,&by);
+		bool on=!more && sm!=SOUND_MODE_NORMAL;
+		rect(dyn,bx-VOL_BTN/2.f,by-VOL_BTN/2.f,VOL_BTN,VOL_BTN,VOL_BTN/2.f,on ? rgb(theme_accent,1) : white(.12f),on ? rgb(theme_accent2,1) : white(.12f));
+		icon(u,dyn,bx,by,more ? I_MORE : sound_mode_icon(sm),26,white(1));
+	}
+}
+
+void jack_osd_draw(struct ui *u,struct layer *dyn){
+	if(u->jack_osd.x<=.01f){return;}
+	static const char *const msg="Headphones connected";
+	float tw=text(u,dyn,F_TEXT,0,-100,msg,18,white(0),0);
+	float w=fminf(screen_w-16,56+tw+24),h=JACK_OSD_H;
+	float x=(screen_w-w)/2,y=STATUS+6-(1-u->jack_osd.x)*(STATUS+12+h);
+	rect(dyn,x,y,w,h,h/2.f,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+	icon(u,dyn,x+30,y+h/2.f,I_HEADSET,26,white(1));
+	text(u,dyn,F_TEXT,x+54,y+h/2.f+6,msg,18,white(.95f),0);
 }
 
 static const char *const symbols[]={"€","£","¥","$","&","^","|","~","`","[","]","{","}","<",">","\\","°","§","«","»","–","—","…","•","±","×","÷","№","ё","Ё","¡","¿"};
@@ -345,16 +485,51 @@ void shade_torch(struct server *s,bool on){
 
 static int torch_timeout(void *data){shade_torch(data,false);return 0;}
 
+/* 3-state sound mode: 0=normal, 1=silent, 2=dnd */
+void shade_sound_mode(struct server *s,int mode){
+	if(mode<SOUND_MODE_NORMAL || mode>SOUND_MODE_DND){mode=SOUND_MODE_NORMAL;}
+	int was=sound_mode();
+	char buf[16];
+	if(was==SOUND_MODE_NORMAL && mode!=SOUND_MODE_NORMAL){
+		int rv=level_get(LEVEL_RING),nv=level_get(LEVEL_NOTIFY);
+		if(rv>0){snprintf(buf,sizeof(buf),"%d",rv);config_set("ring_volume_saved",buf);}
+		if(nv>0){snprintf(buf,sizeof(buf),"%d",nv);config_set("notification_volume_saved",buf);}
+		level_set(LEVEL_RING,0);level_set(LEVEL_NOTIFY,0);
+	}else if(was!=SOUND_MODE_NORMAL && mode==SOUND_MODE_NORMAL){
+		if(level_get(LEVEL_RING)==0){
+			int rv=config_get("ring_volume_saved",buf,sizeof(buf)) ? atoi(buf) : 50;
+			level_set(LEVEL_RING,rv>0 ? rv : 50);
+		}
+		if(level_get(LEVEL_NOTIFY)==0){
+			int nv=config_get("notification_volume_saved",buf,sizeof(buf)) ? atoi(buf) : 50;
+			level_set(LEVEL_NOTIFY,nv>0 ? nv : 50);
+		}
+	}else if(mode!=SOUND_MODE_NORMAL){
+		level_set(LEVEL_RING,0);level_set(LEVEL_NOTIFY,0);
+	}
+	snprintf(buf,sizeof(buf),"%d",mode);
+	config_set("silent",buf);
+	sync_sound_toggle(mode);
+	for(int i=0;i<VOL_ROWS;i++){s->ui->osd_levels[i]=level_get(vol_rows[i].level);}
+	s->ui->dirty=true;
+	if(mode!=SOUND_MODE_NORMAL){sound_stop(s->ui->ring_pid);s->ui->ring_pid=0;}
+	if(mode==SOUND_MODE_DND){haptics_ring(false);}
+	schedule_repaint(s,true);
+}
+
 void shade_init(struct server *s){
 	s->ui->toast_hide=wl_event_loop_add_timer(s->loop,toast_timeout,s);
 	s->ui->osd_hide=wl_event_loop_add_timer(s->loop,osd_timeout,s);
+	s->ui->jack_hide=wl_event_loop_add_timer(s->loop,jack_osd_timeout,s);
+	s->ui->osd_drag=-1;
 	s->ui->torch_off=wl_event_loop_add_timer(s->loop,torch_timeout,s);
 	toggles[T_TORCH].na=access(TORCH_LED,W_OK)!=0;
+	sync_sound_toggle(sound_mode());
 	notify_init(s);
 }
 
 void shade_finish(struct ui *u){
 	if(toggles[T_TORCH].on){torch_write(false);toggles[T_TORCH].on=false;}
-	wl_event_source_remove(u->toast_hide);wl_event_source_remove(u->osd_hide);wl_event_source_remove(u->torch_off);
+	wl_event_source_remove(u->toast_hide);wl_event_source_remove(u->osd_hide);wl_event_source_remove(u->jack_hide);wl_event_source_remove(u->torch_off);
 	notify_finish();
 }

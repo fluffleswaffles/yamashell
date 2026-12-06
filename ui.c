@@ -251,6 +251,7 @@ static void activate(struct server *s,struct item *it){
 	else if(it->act==A_SLIDER){}
 	else if(it->act==A_TOGGLE && !toggles[it->arg].na){haptics_play(toggles[it->arg].on ? HAPTIC_OFF : HAPTIC_ON);}
 	if(it->act==A_TOGGLE && it->arg==T_TORCH && !toggles[T_TORCH].na){shade_torch(s,!toggles[T_TORCH].on);}
+	else if(it->act==A_TOGGLE && it->arg==T_SILENT){shade_sound_mode(s,(sound_mode()+1)%3);}
 	else if(it->act==A_TOGGLE && !toggles[it->arg].na){toggles[it->arg].on=!toggles[it->arg].on;u->dirty=true;}
 	schedule_repaint(s,true);
 }
@@ -317,7 +318,7 @@ bool ui_key(struct server *s,uint32_t key,uint32_t state){
 	if(pmenu_key(s,key,state)){return true;}
 	if(call_key(s,key,state)){return true;}
 	if(key==KEY_VOLUMEUP || key==KEY_VOLUMEDOWN){
-		if(state){level_set(LEVEL_VOLUME,level_get(LEVEL_VOLUME)+(key==KEY_VOLUMEUP ? 10 : -10));osd_show(s);u->dirty=true;}
+		if(state){level_set(LEVEL_VOLUME,level_get(LEVEL_VOLUME)+(key==KEY_VOLUMEUP ? 5 : -5));osd_show(s);u->dirty=true;}
 		return true;
 	}
 
@@ -401,6 +402,7 @@ static void track(struct ui *u,double pos){
 bool ui_touch(struct server *s,int id,double x,double y,int state){
 	struct ui *u=s->ui;
 	if(u && id==0 && pmenu_touch(s,x,y,state)){return true;}
+	if(u && id==0 && osd_touch(s,x,y,state)){return true;}
 	if(u && call_touch(s,x,y,state)){return true;}
 	if(!u || (id!=0 && u->gesture==G_NONE && !u->locked)){return false;}
 	if(id!=0){return true;}
@@ -573,7 +575,7 @@ bool ui_animating(struct server *s){
 	if(spring_moving(&u->call_show) || spring_moving(&u->call_ring) || spring_moving(&u->call_press) || pmenu_moving(u)){return true;}
 	bool sheet=u->gesture!=G_SHADE_OPEN && u->gesture!=G_SHADE && u->gesture!=G_MENU_OPEN && u->gesture!=G_MENU;
 	/* new glyphs drawn this frame reach the atlas on the next one */
-	return u->dirty || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge));
+	return u->dirty || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->osd_more) || spring_moving(&u->jack_osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge));
 }
 /* before the windows: wallpaper and home; returns whether app windows are drawn */
 bool ui_draw_under(struct server *s){
@@ -590,7 +592,7 @@ bool ui_draw_under(struct server *s){
 	if(u->gesture!=G_TASKS){spring_step(&u->task_pos,dt,400);}
 	spring_step(&u->app,dt,300);
 	spring_step(&u->toast,dt,300);
-	spring_step(&u->osd,dt,300);
+	spring_step(&u->osd,dt,300);spring_step(&u->osd_more,dt,300);spring_step(&u->jack_osd,dt,300);
 	spring_step(&u->sym,dt,400);
 	pmenu_step(u,dt);
 	spring_step(&u->call_show,dt,300);
@@ -604,7 +606,7 @@ bool ui_draw_under(struct server *s){
 	if(!u->home && !top_window(s)){u->home=true;spring_to(&u->app,0);u->app.x=0;u->app.v=0;input_focus(s,NULL);}
 	/* overlays an app puts above the shell (the camera's viewfinder) step aside for shell UI */
 	bool over=u->shade.x>.001f || u->menu.x>.001f || u->tasks.x>.001f || u->pull.x>.001f || u->hint.x>.001f || u->toast.x>.001f ||
-		u->osd.x>.001f || u->sym.x>.001f || u->pmenu.x>.001f || u->call_show.x>.001f || u->lock.x>.001f || u->locked || u->swipe_id;
+		u->osd.x>.001f || u->jack_osd.x>.001f || u->sym.x>.001f || u->pmenu.x>.001f || u->call_show.x>.001f || u->lock.x>.001f || u->locked || u->swipe_id;
 	surface_activate(s,!u->home && u->app.x>=.999f && !over);
 	bool lang=!u->home && u->lang[0];
 	if(lang!=u->lang_shown){u->lang_shown=lang;u->dirty=true;}
@@ -670,6 +672,7 @@ void ui_draw_over(struct server *s){
 	draw_pull(u,dyn);
 	shade_draw_swipe(u,dyn);
 	osd_draw(u,dyn);
+	jack_osd_draw(u,dyn);
 	symbols_draw(u,dyn);
 	call_draw(s,dyn);
 	pmenu_draw(u,dyn);

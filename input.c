@@ -311,6 +311,9 @@ static int device_read(int fd,uint32_t mask,void *data){
 			else if(e->code==ABS_MT_POSITION_X){d->slots[d->slot].x=e->value;d->slots[d->slot].changed=true;}
 			else if(e->code==ABS_MT_POSITION_Y){d->slots[d->slot].y=e->value;d->slots[d->slot].changed=true;}
 		}
+		else if(e->type==EV_SW && e->code==SW_HEADPHONE_INSERT){
+			if(e->value){ui_headphones_connected(s);}
+		}
 		else if(e->type==EV_SYN && e->code==SYN_REPORT){
 			for(int k=0;k<16;k++){if(d->slots[k].changed){
 				int state=d->slots[k].down ? (d->slots[k].was_down ? 2 : 1) : 0;

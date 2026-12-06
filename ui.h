@@ -28,6 +28,7 @@
 #define TOAST_H 64
 #define TOAST_MS 4000
 #define OSD_MS 1500 /* the volume plate */
+#define JACK_OSD_MS 2500 /* headphones connected pop-out */
 #define MAX_TASKS 16
 #define PM_ENTRIES 2 /* power menu actions */
 
@@ -70,10 +71,10 @@ struct ui{
 	int focus,gesture,last_minute,held_key,uevent_fd,udc_fd,conf_fd;
 	double x0,y0,x,y,vel;
 	uint32_t anim_time,move_time;
-	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide,*torch_off;
+	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide,*jack_hide,*torch_off;
 	char lang[12];bool lang_shown;
 	struct spring sym;int sym_focus;
-	struct spring osd;int osd_value;
+	struct spring osd,osd_more,jack_osd;int osd_levels[4],osd_drag; /* the volume plate, osd_more opens all four sound levels */
 	bool locked,aod;struct spring lock,charge;
 	struct wl_event_source *call_poll;
 	pid_t call_pid,ring_pid;bool call_shown,call_answered;unsigned modem_failed;
@@ -86,6 +87,7 @@ struct ui{
 };
 
 extern struct toggle toggles[];
+#define T_SILENT 2
 #define T_TORCH 3
 /* Material Icons code points, system pictograms only: apps bring their own icons */
 #define I_USB 0xe1e0
@@ -100,6 +102,14 @@ extern struct toggle toggles[];
 #define I_BRIGHTNESS 0xe1ac
 #define I_VOLUME 0xe050
 #define I_VOLUME_OFF 0xe04f
+#define I_RING 0xe0d1
+#define I_NOTE 0xe7f4 /* notifications */
+#define I_SILENT 0xe7f6 /* notifications_off */
+#define I_VIBRATE 0xe62d /* vibration */
+#define I_DND 0xe644 /* do_not_disturb_on */
+#define I_HEADSET 0xe310 /* headset */
+#define I_ALARM 0xe855
+#define I_MORE 0xe5d3
 #define I_UP 0xe5ce
 
 static inline struct col rgb(uint32_t c,float a){return (struct col){(c>>16&255)/255.f*a,(c>>8&255)/255.f*a,(c&255)/255.f*a,a};}
@@ -146,12 +156,15 @@ void shade_step(struct ui *u,float dt);
 void shade_draw_swipe(struct ui *u,struct layer *dyn);
 void osd_show(struct server *s);
 void osd_draw(struct ui *u,struct layer *dyn);
+bool osd_touch(struct server *s,double x,double y,int state);
+void jack_osd_draw(struct ui *u,struct layer *dyn);
 
 bool symbols_key(struct server *s,uint32_t key,uint32_t state);
 bool symbols_touch(struct server *s,double x,double y);
 void symbols_draw(struct ui *u,struct layer *dyn);
 void shade_init(struct server *s);
 void shade_torch(struct server *s,bool on);
+void shade_sound_mode(struct server *s,int mode);
 void shade_finish(struct ui *u);
 /* powermenu.c */
 bool pmenu_key(struct server *s,uint32_t key,uint32_t state);
