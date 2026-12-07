@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Exec=yamashell-clock
+Icon=yamashell-clock
+Categories=Utility;Clock;

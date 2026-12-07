@@ -22,20 +22,26 @@
 
 #define STRIP 96
 #define LAYER 20		/* above the shell's EGL windows (10), the shade too */
-#define TOP_PX 30		/* the shell puts app windows under its status bar */
+#define TOP_PX ((int)lroundf(30*config_scale())) /* the shell puts app windows under its status bar */
 #define ZOOM_MAX 8.f
 #define TORCH "/sys/class/leds/e6:white:torch/brightness"
 #define QUALITY 97
 #define NIGHT_SHOTS 4
 enum{S_OFF,S_STARTING,S_ON,S_FAILED};
-enum{B_SWITCH,B_NIGHT,B_SHUTTER,B_FLASH,B_TORCH,B_VIDEO,B_COUNT};
-static const uint32_t glyphs[B_COUNT]={0xe41e,0xef44,0xe412,0xe3e7,0xe25f,0xe04b};
+enum{B_SWITCH,B_NIGHT,B_SHUTTER,B_FLASH,B_TORCH,B_VIDEO,B_MORE,B_COUNT};
+static const uint32_t glyphs[B_COUNT]={0xe41e,0xef44,0xe412,0xe3e7,0xe25f,0xe04b,0xe5d3};
+static const char *const names[B_COUNT]={[B_NIGHT]="Night",[B_FLASH]="Flash",[B_TORCH]="Torch"};
+static const int full[]={B_SWITCH,B_NIGHT,B_SHUTTER,B_FLASH,B_TORCH,B_VIDEO},compact[]={B_SWITCH,B_SHUTTER,B_VIDEO,B_MORE},extra[]={B_NIGHT,B_FLASH,B_TORCH};
+#define NFULL (int)(sizeof(full)/sizeof(*full))
+#define NCOMPACT (int)(sizeof(compact)/sizeof(*compact))
+#define NEXTRA (int)(sizeof(extra)/sizeof(*extra))
+#define EXTRA_ROW 56
 
 static int fd=-1,camera=VCCAM_REAR,pressed=-1;
 static _Atomic int state=S_OFF;
 static char failure[128];
 static pthread_t thread;
-static bool running_thread,torch,dragging,night,flash;
+static bool running_thread,torch,dragging,night,flash,more;
 static pthread_t shot_thread,stop_thread;
 static bool shot_joinable,stop_joinable,video;
 static _Atomic bool recording;
@@ -81,14 +87,33 @@ static void frame_rect(float *x,float *y,float *w,float *h){
 	*w=fminf(aw,ah*4/3.f);*h=*w*3/4.f;*x=(aw-*w)/2;*y=(ah-*h)/2;
 }
 
-static void button(int i,float *cx,float *cy,float *r){
-	bool wide=app_w>=app_h;float along=(i+.5f)*(wide ? app_h : app_w)/B_COUNT,across=(wide ? app_w : app_h)-STRIP/2.f;
-	*cx=wide ? across : along;*cy=wide ? along : across;*r=i==B_SHUTTER ? 30 : 22;
+/* too short for all six: night, flash and torch go behind the more button */
+static bool crowded(void){return (app_w>=app_h ? app_h : app_w)/NFULL<60;}
+static const int *strip(int *n){*n=crowded() ? NCOMPACT : NFULL;return crowded() ? compact : full;}
+
+static void extra_panel(float *x,float *y,float *w,float *h){
+	float fx,fy,fw,fh;frame_rect(&fx,&fy,&fw,&fh);
+	*w=fminf(fw-24,240);*h=NEXTRA*EXTRA_ROW+16;*x=fx+(fw-*w)/2;*y=fy+(fh-*h)/2;
+}
+
+static bool button(int b,float *cx,float *cy,float *r){
+	int n;const int *ids=strip(&n);
+	for(int k=0;k<NEXTRA && more && crowded();k++){
+		if(extra[k]!=b){continue;}
+		float x,y,w,h;extra_panel(&x,&y,&w,&h);
+		*cx=x+34;*cy=y+8+(k+.5f)*EXTRA_ROW;*r=22;return true;
+	}
+	for(int i=0;i<n;i++){
+		if(ids[i]!=b){continue;}
+		bool wide=app_w>=app_h;float along=(i+.5f)*(wide ? app_h : app_w)/n,across=(wide ? app_w : app_h)-STRIP/2.f;
+		*cx=wide ? across : along;*cy=wide ? along : across;*r=b==B_SHUTTER ? 30 : 22;return true;
+	}
+	return false;
 }
 
 static void update_view(void){
 	struct vccam_view v={0};
-	if(state==S_ON && app_focused() && app_activated() && !modal_shown()){
+	if(state==S_ON && app_focused() && app_activated() && !modal_shown() && !(more && crowded())){
 		float x,y,w,h;frame_rect(&x,&y,&w,&h);
 		v=(struct vccam_view){(int)lroundf(x*app_scale),TOP_PX+(int)lroundf(y*app_scale),(uint32_t)lroundf(w*app_scale),(uint32_t)lroundf(h*app_scale),LAYER,1};
 	}
@@ -229,7 +254,8 @@ static void shutter(void){
 }
 
 static void act(int b){
-	if(b==B_SWITCH){haptics_play(HAPTIC_CLICK);switch_camera();}
+	if(b==B_MORE){more=!more;haptics_play(HAPTIC_CLICK);app_redraw();}
+	else if(b==B_SWITCH){haptics_play(HAPTIC_CLICK);switch_camera();}
 	else if(b==B_SHUTTER){shutter();}
 	else if(b==B_TORCH){set_torch(!torch);haptics_play(torch ? HAPTIC_ON : HAPTIC_OFF);}
 	else if(b==B_VIDEO){
@@ -274,8 +300,17 @@ void app_draw(void){
 		bool wide=app_w>=app_h;float ty=wide ? app_h-14 : y+h+20;
 		text(F_TEXT,wide ? (app_w-STRIP)/2 : app_w/2,ty,status,14,C_WHITE,.85f,1);
 	}
+	if(more && crowded()){
+		float px,py,pw,ph;extra_panel(&px,&py,&pw,&ph);
+		fill(x,y,w,h,8,0,0,.75f);
+		fill(px,py,pw,ph,16,0x262626,0x1c1c1c,1);
+		for(int k=0;k<NEXTRA;k++){
+			float cx,cy,r;button(extra[k],&cx,&cy,&r);
+			text(F_TEXT,cx+r+16,cy+6,names[extra[k]],17,C_WHITE,1,0);
+		}
+	}
 	for(int i=0;i<B_COUNT;i++){
-		float cx,cy,r;button(i,&cx,&cy,&r);float p=press[i].x;
+		float cx,cy,r;if(!button(i,&cx,&cy,&r)){continue;}float p=press[i].x;
 		if(i==B_SHUTTER){
 			fill(cx-r,cy-r,2*r,2*r,r,C_WHITE,0xd8d8d8,1);
 			if(video){
@@ -288,19 +323,23 @@ void app_draw(void){
 			else{icon(cx,cy,night ? 0xef44 : glyphs[i],26,C_WHITE,1);}
 			continue;
 		}
-		bool lit=(i==B_TORCH && torch) || (i==B_NIGHT && night) || (i==B_FLASH && flash) || (i==B_VIDEO && video);
+		bool lit=(i==B_TORCH && torch) || (i==B_NIGHT && night) || (i==B_FLASH && flash) || (i==B_VIDEO && video) || (i==B_MORE && more);
 		bool usable=i==B_TORCH || (state==S_ON && !busy && !(video && (i==B_NIGHT || i==B_FLASH))) || (i==B_VIDEO && state==S_FAILED);
 		fill(cx-r,cy-r,2*r,2*r,r,lit ? C_ACCENT : C_TILE,lit ? C_ACCENT2 : C_TILE2,1-.3f*p);
 		icon(cx,cy,i==B_FLASH && !flash ? 0xe3e6 : glyphs[i],22,C_WHITE,usable ? 1 : .42f);
 	}
 	char z[16];snprintf(z,sizeof(z),"%.1f\xc3\x97",zoom);
 	float cx,cy,r;button(B_SHUTTER,&cx,&cy,&r);
-	if(app_w>=app_h){text(F_TEXT,cx,cy+r+16,z,14,C_WHITE,.75f,1);}else{text(F_TEXT,cx+r+28,cy+5,z,14,C_WHITE,.75f,1);}
+	if(app_w>=app_h){text(F_TEXT,cx,cy+r+(crowded() ? 13 : 16),z,crowded() ? 12 : 14,C_WHITE,.75f,1);}else if(crowded()){text(F_TEXT,cx,cy-r-8,z,12,C_WHITE,.75f,1);}else{text(F_TEXT,cx+r+28,cy+5,z,14,C_WHITE,.75f,1);}
 	modal_draw();
 }
 
 static int hit(double x,double y){
-	for(int i=0;i<B_COUNT;i++){float cx,cy,r;button(i,&cx,&cy,&r);if(hypot(x-cx,y-cy)<=r+8){return i;}}
+	for(int i=0;i<B_COUNT;i++){float cx,cy,r;if(button(i,&cx,&cy,&r) && hypot(x-cx,y-cy)<=r+8){return i;}}
+	if(more && crowded()){
+		float px,py,pw,ph;extra_panel(&px,&py,&pw,&ph);
+		for(int k=0;k<NEXTRA;k++){if(x>=px && x<px+pw && y>=py+8+k*EXTRA_ROW && y<py+8+(k+1)*EXTRA_ROW){return extra[k];}}
+	}
 	return -1;
 }
 
@@ -309,6 +348,7 @@ void app_touch(int s,double x,double y){
 	if(s==T_DOWN){
 		pressed=hit(x,y);
 		if(pressed>=0){spring_to(&press[pressed],1);return;}
+		if(more && crowded()){more=false;app_redraw();return;}
 		float fx,fy,fw,fh;frame_rect(&fx,&fy,&fw,&fh);
 		dragging=state==S_ON && x>=fx && x<fx+fw && y>=fy && y<fy+fh;drag_y=y;drag_zoom=zoom;return;
 	}

@@ -18,40 +18,48 @@
 #define TASKS_DEAD 90 /* past home, travel that does nothing before running apps */
 #define FLICK 700 /* px/s: a quick short swipe counts as a full one */
 #define HOLD 500
-#define ATLAS_W 512
+#define ATLAS_W 1024
 #define ATLAS_H 1024 /* glyphs in the top half, app icons below */
 #define GLYPHS_H 512
-#define ICON_SLOTS (ATLAS_W/ICON*(ATLAS_H-GLYPHS_H)/ICON)
-#define NOTE_SLOTS 8 /* the last icon slots: notification icons, 40 px + 20 px side by side */
+#define CELL 96 /* an icon slot in the atlas, in screen pixels: ICON at the largest scale fits */
+#define ICON_SLOTS (ATLAS_W/CELL*((ATLAS_H-GLYPHS_H)/CELL))
+#define NOTE_SLOTS 8 /* the last icon slots: notification icons, 40 + 20 side by side */
 #define APP_SLOTS (ICON_SLOTS-NOTE_SLOTS)
 #define ASSETS "/usr/share/yamashell/"
+#define SEARCH_H 40
+#define MENU_TOP (STATUS+70) /* the app list starts under the search field */
 #define TOAST_H 64
 #define TOAST_MS 4000
 #define OSD_MS 1500 /* the volume plate */
 #define JACK_OSD_MS 2500 /* headphones connected pop-out */
 #define MAX_TASKS 16
+#define DOCK_N 5 /* quick launch slots */
+#define DOCK_H (ICON+44)
 #define PM_ENTRIES 2 /* power menu actions */
 
 /* L_APPS and L_NOTES scroll; their items belong to the app menu and the shade */
-enum{L_HOME,L_MENU,L_APPS,L_SHADE,L_NOTES,L_SHADE_TOP,L_TOAST,L_LOCK,L_STATUS,L_COUNT};
-enum{A_NONE,A_LAUNCH,A_MENU,A_TOGGLE,A_CLOSE,A_NOTE,A_SLIDER};
-enum{G_NONE,G_SHADE_OPEN,G_SHADE,G_MENU_OPEN,G_MENU,G_HOME,G_BACK_L,G_BACK_R,G_TAP,G_HELD,G_TASKS,G_TOAST,G_NOTE,G_MENU_SCROLL,G_SHADE_SCROLL,G_SLIDER,G_LOCK};
+enum{L_HOME,L_DOCK,L_MENU,L_APPS,L_SHADE,L_NOTES,L_SHADE_TOP,L_TILES,L_TOAST,L_PIN,L_LOCK,L_STATUS,L_COUNT};
+enum{A_NONE,A_LAUNCH,A_MENU,A_TOGGLE,A_CLOSE,A_NOTE,A_SLIDER,A_CLEAR,A_EDIT};
+enum{G_NONE,G_SHADE_OPEN,G_SHADE,G_MENU_OPEN,G_MENU,G_HOME,G_BACK_L,G_BACK_R,G_TAP,G_HELD,G_TASKS,G_TOAST,G_NOTE,G_MENU_SCROLL,G_SHADE_SCROLL,G_SLIDER,G_LOCK,G_PAGE,G_DRAG,G_TILES};
 enum{F_TEXT,F_LIGHT,F_ICON,F_COUNT};
 struct col{float r,g,b,a;};
 struct vtx{float x,y,u,v,r,g,b,a,hw,hh,rad,mode;};
-struct layer{GLuint vbo;struct vtx *v;int n,cap,drawn;};
-struct item{int layer,act,arg;float x,y,w,h;};
+struct layer{GLuint vbo;struct vtx *v;int n,cap,drawn;uint64_t hash;bool valid;};
+
+struct item{int layer,act,arg;float x,y,w,h;int ref;};
 struct glyph{uint32_t cp;int face,size,x,y,w,h,left,top,adv;};
 struct toggle{const char *name;uint32_t icon;bool on,na;};
 struct status{int pct;bool charging,charger,usb,card,data;int signal,rat,charge_mode,net_ma;};
 struct nicon{char name[160];bool ok;uint32_t used;};
+struct desk;
 struct ui{
-	GLuint program,atlas,wall;
-	GLint off;
+	GLuint program,atlas,wall,frost;
+	GLint off,px,sc;
 	FT_Library ft;FT_Face face[F_COUNT];
 	unsigned char *pixels;
 	int ax,ay,arow,dirty_y0,dirty_y1;
-	struct glyph glyphs[640];int nglyphs;
+	struct glyph glyphs[640];int nglyphs;bool glyphs_full;
+	int16_t glyph_map[1024];
 	struct layer layers[L_COUNT],dynamic,taskl;
 	struct item items[256];int nitems;
 	struct app *apps;int napps,terminal;
@@ -59,7 +67,7 @@ struct ui{
 	uint32_t toast_id;
 	struct nicon nicons[NOTE_SLOTS];uint32_t nicon_tick;
 	uint32_t swipe_id;float swipe_y;bool swipe_out; /* a shade note being swiped away, drawn on its own */
-	bool dirty,home,keys,armed,pull_home,task_hint;
+	bool dirty,status_dirty,home,keys,armed,pull_home,task_hint;
 	struct spring shade,menu,pull,tasks,task_pos,hint,app,fly,toast,swipe;
 	float zoom_x,zoom_y;bool zoom_from; /* where the next app opens from */
 	int fly_i;pid_t fly_pid; /* a task card flying off before its app is closed */
@@ -74,21 +82,28 @@ struct ui{
 	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide,*jack_hide,*torch_off;
 	char lang[12];bool lang_shown;
 	struct spring sym;int sym_focus;
-	struct spring osd,osd_more,jack_osd;int osd_levels[4],osd_drag; /* the volume plate, osd_more opens all four sound levels */
+	struct spring osd,osd_more,jack_osd;int osd_levels[4],osd_drag,shade_levels[2],slider_pending[2];bool slider_unsaved[2];uint64_t conf_hash; /* the volume plate, osd_more opens all four sound levels */
 	bool locked,aod;struct spring lock,charge;
+	struct pin *pin;struct spring auth; /* the PIN pane under the lock screen while a screen lock is set */
 	struct wl_event_source *call_poll;
 	pid_t call_pid,ring_pid;bool call_shown,call_answered;unsigned modem_failed;
 	unsigned call_id,call_state,call_started;bool call_incoming;int call_focus;
 	struct spring call_show,call_ring,call_press;
 	double call_touch_x,call_touch_y;
+	bool call_pad,call_speaker;char call_digits[40];int call_pressed;
+	struct wl_event_source *alarm_timer;time_t alarm_checked;pid_t alarm_pid;uint32_t alarm_since;
+	bool alarm_shown,alarm_is_timer;char alarm_label[48];int alarm_focus,alarm_pressed;double alarm_touch_x,alarm_touch_y;
+	struct spring alarm_show,alarm_pulse;
 	char caller[24];
+	char query[64]; /* the app menu's search */
+	struct tiles *tiles;struct spring tile_page,tile_edit;struct layer editl;
+	struct desk *desk;struct spring page;float page_from;uint32_t press_at; /* home screen pages, page in pages */
 	char wall_conf[300]; /* the config wallpaper line the texture was made from */
 	struct spring pmenu,pmenu_knob[PM_ENTRIES];int pmenu_focus,pmenu_busy,pmenu_drag;float pmenu_grab,pmenu_vel;uint32_t pmenu_time;struct wl_event_source *pmenu_go;
 };
 
-extern struct toggle toggles[];
-#define T_SILENT 2
-#define T_TORCH 3
+enum{T_WLAN,T_BT,T_SILENT,T_TORCH,T_DATA,T_VIBRA,T_AOD,T_LOCK,T_CAMERA,T_SETTINGS,NTOGGLES};
+extern struct toggle toggles[NTOGGLES];
 /* Material Icons code points, system pictograms only: apps bring their own icons */
 #define I_USB 0xe1e0
 #define I_DATA 0xe8d5 /* swap_vert, mobile data up */
@@ -111,17 +126,30 @@ extern struct toggle toggles[];
 #define I_ALARM 0xe855
 #define I_MORE 0xe5d3
 #define I_UP 0xe5ce
+#define I_SEARCH 0xe8b6
+#define I_CLEAR 0xe5cd
+
+extern float ui_scale;
+extern int ui_w,ui_h;
+static inline int phys(float v){return (int)lroundf(v*ui_scale);}
+static inline int cell_x(int i){return i%(ATLAS_W/CELL)*CELL;}
+static inline int cell_y(int i){return GLYPHS_H+i/(ATLAS_W/CELL)*CELL;}
 
 static inline struct col rgb(uint32_t c,float a){return (struct col){(c>>16&255)/255.f*a,(c>>8&255)/255.f*a,(c&255)/255.f*a,a};}
 static inline struct col white(float a){return (struct col){a,a,a,a};}
-static inline int owner(int l){return l==L_APPS ? L_MENU : l==L_NOTES ? L_SHADE : l;}
+static inline int owner(int l){return l==L_APPS ? L_MENU : l==L_NOTES || l==L_TILES ? L_SHADE : l==L_DOCK ? L_HOME : l;}
 
 /* draw.c */
 uint32_t utf8(const char **p);
 void dirty_rows(struct ui *u,int y0,int y1);
 void rect(struct layer *l,float x,float y,float w,float h,float rad,struct col a,struct col b);
 void quad_atlas(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,float w,float h,struct col c,float mode);
+
+void quad_pixels(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,struct col c,float mode);
 float text(struct ui *u,struct layer *l,int face,float x,float y,const char *s,int size,struct col c,int align);
+
+void text_fold(struct ui *u,struct layer *l,int face,float x,float y,const char *s,int size,struct col c,float hinge,int half,float k);
+float text_width(struct ui *u,int face,const char *s,int size);
 void fit_text(struct ui *u,int face,const char *s,int size,float max,char *out,size_t n);
 void icon(struct ui *u,struct layer *l,float cx,float cy,uint32_t cp,int size,struct col c);
 void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h);
@@ -129,6 +157,8 @@ void wallpaper(struct ui *u);
 void draw_layer(struct ui *u,int l,float x,float y);
 void draw_dynamic(struct ui *u,struct layer *l);
 void ui_atlas_upload(struct ui *u);
+void ui_atlas_reset(struct ui *u);
+void ui_glyphs_reset(struct ui *u);
 void begin(struct server *s);
 void end(struct server *s);
 /* status.c */
@@ -140,6 +170,14 @@ void call_init(struct server *s);
 bool call_key(struct server *s,uint32_t key,uint32_t state);
 bool call_touch(struct server *s,double x,double y,int state);
 void call_draw(struct server *s,struct layer *l);
+/* alarm.c */
+void alarm_init(struct server *s);
+void alarm_reload(struct server *s);
+bool alarm_moving(struct ui *u);
+void alarm_step(struct ui *u,float dt);
+bool alarm_key(struct server *s,uint32_t key,uint32_t state);
+bool alarm_touch(struct server *s,double x,double y,int state);
+void alarm_draw(struct server *s,struct layer *l);
 /* shade.c */
 int note_slot(struct ui *u,const struct note *n);
 void note_icon(struct ui *u,struct layer *l,float cx,float cy,int slot,uint32_t ic,int size,float a);
@@ -154,6 +192,8 @@ void swipe_start(struct ui *u,uint32_t id);
 void swipe_away(struct ui *u,float dir);
 void shade_step(struct ui *u,float dt);
 void shade_draw_swipe(struct ui *u,struct layer *dyn);
+/* the sliders move without a rebuild: drawn every frame */
+void shade_draw_sliders(struct ui *u,struct layer *dyn);
 void osd_show(struct server *s);
 void osd_draw(struct ui *u,struct layer *dyn);
 bool osd_touch(struct server *s,double x,double y,int state);
@@ -178,6 +218,55 @@ void pmenu_finish(struct ui *u);
 void lock_build(struct ui *u,const char *hm,const char *date,int minute);
 void lock_step(struct ui *u,float dt);
 void lock_draw(struct server *s,struct layer *dyn);
+void lock_init(struct server *s);
+void lock_finish(struct ui *u);
+bool lock_touch(struct server *s,double x,double y,int state);
+bool lock_key(struct server *s,uint32_t key,uint32_t state);
+bool lock_moving(struct ui *u);
+/* screen rows the PIN pane covers */
+int lock_cover(struct ui *u);
+void lock_draw_pane(struct server *s);
+/* the frosted wallpaper over screen rows top..bottom */
+void ui_glass(struct server *s,int top,int bottom);
+/* ui.c */
+void app_icon(struct ui *u,struct layer *l,float x,float y,int i);
+void app_cell(struct ui *u,struct layer *l,int layer,int i,float x,float y,float w);
+/* tiles.c */
+void tiles_init(struct ui *u);
+void tiles_finish(struct ui *u);
+int tiles_per_page(void);
+int tiles_pages(struct ui *u);
+void tiles_build(struct ui *u,struct layer *l,struct layer *top);
+/* the tiles that are not plain toggles: settings switches, lock, apps */
+bool tiles_activate(struct server *s,int id);
+void tiles_turn(struct ui *u,int dir);
+void tiles_dots(struct ui *u,struct layer *l);
+void tiles_edit(struct server *s,bool on);
+bool tiles_touch(struct server *s,double x,double y,int state);
+bool tiles_key(struct server *s,uint32_t key,uint32_t state);
+void tiles_step(struct server *s,float dt);
+bool tiles_moving(struct ui *u);
+/* screen rows above the edit sheet */
+int tiles_split(struct ui *u);
+void tiles_draw_edit(struct ui *u,struct layer *l);
+void ui_launch(struct server *s,int app,const char *arg);
+/* home.c */
+void desk_init(struct ui *u);
+void desk_finish(struct ui *u);
+void desk_build(struct ui *u,struct layer *home,struct layer *dock,const char *hm);
+/* a long press: on home it picks the item up, in the app menu and on empty home it opens a small menu */
+bool desk_hold(struct server *s,struct item *it,double x,double y);
+bool desk_touch(struct server *s,double x,double y,int state);
+bool desk_key(struct server *s,uint32_t key,uint32_t state);
+void desk_turn(struct ui *u,int dir);
+/* drops a drag, the popup and the widgets sheet: the lock screen, a call or an app took over */
+void desk_cancel(struct ui *u);
+/* OK held */
+void desk_key_hold(struct server *s);
+void desk_step(struct server *s,float dt);
+bool desk_moving(struct ui *u);
+void desk_draw_under(struct ui *u,struct layer *l);
+void desk_draw_over(struct ui *u,struct layer *l);
 /* tasks.c */
 struct surface *top_window(struct server *s);
 int task_list(struct server *s,struct surface **out);

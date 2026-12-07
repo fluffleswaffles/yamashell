@@ -121,20 +121,40 @@ bool renderer_upload(struct surface *v, struct wl_shm_buffer *b, struct rect r, 
 	}
 	if(!r.w || !r.h){return glGetError()==GL_NO_ERROR;}
 	size_t pitch=rgb565 ? ((size_t)r.w*2+3)&~(size_t)3 : (size_t)r.w*4;
-	if(rgb565 || stride!=r.w*4){packed=calloc((size_t)r.h,pitch); if(!packed){return false;}}
+	if(rgb565 || stride!=r.w*4){
+		size_t need=(size_t)r.h*pitch;
+		if(need>v->server->upload_cap){
+			unsigned char *grown=realloc(v->server->upload_buf,need);
+			if(!grown){return false;}
+			v->server->upload_buf=grown;v->server->upload_cap=need;
+		}
+		packed=v->server->upload_buf;
+	}
 	wl_shm_buffer_begin_access(b);
 	pixels=(unsigned char *)wl_shm_buffer_get_data(b)+(size_t)r.y*stride+r.x*4;
 	if(rgb565){
 		for(int y=0;y<r.h;y++){
 			const unsigned char *src=pixels+(size_t)y*stride;
 			uint16_t *dst=(uint16_t *)(packed+(size_t)y*pitch);
-			for(int x=0;x<r.w;x++,src+=4){dst[x]=((src[2]&0xf8)<<8)|((src[1]&0xfc)<<3)|(src[0]>>3);}
+			int x=0;
+			if((((uintptr_t)src)&3)==0){
+				const uint32_t *s32=(const uint32_t *)src;
+				uint32_t *d32=(uint32_t *)dst;
+				int pairs=r.w>>1;
+				for(int i=0;i<pairs;i++){
+					uint32_t p0=s32[i*2],p1=s32[i*2+1];
+					uint32_t c0=((p0>>8)&0xf800u)|((p0>>5)&0x07e0u)|((p0>>3)&0x001fu);
+					uint32_t c1=((p1>>8)&0xf800u)|((p1>>5)&0x07e0u)|((p1>>3)&0x001fu);
+					d32[i]=c0|(c1<<16);
+				}
+				x=pairs*2;src+=x*4;
+			}
+			for(;x<r.w;x++,src+=4){dst[x]=((src[2]&0xf8)<<8)|((src[1]&0xfc)<<3)|(src[0]>>3);}
 		}
 	}else if(packed){for(int y=0;y<r.h;y++){memcpy(packed+(size_t)y*pitch,pixels+(size_t)y*stride,(size_t)r.w*4);}}
 	if(packed){pixels=packed;}
 	glTexSubImage2D(GL_TEXTURE_2D, 0, r.x, r.y, r.w, r.h, format, type, pixels);
 	wl_shm_buffer_end_access(b);
-	free(packed);
 	v->rgb565=rgb565;
 	v->server->uploaded+=(uint64_t)pitch*r.h;
 	v->server->uploads++;v->server->upload_ms+=(uint32_t)(milliseconds()-started);
@@ -253,6 +273,7 @@ void renderer_drop(struct surface *v){
 	v->texture=0;v->vc=false;
 }
 void renderer_finish(struct server *s){
+	free(s->upload_buf);s->upload_buf=NULL;s->upload_cap=0;
 	if(s->quad){glDeleteBuffers(1,&s->quad);}
 	if(s->program){glDeleteProgram(s->program);}
 	if(s->opaque_program){glDeleteProgram(s->opaque_program);}

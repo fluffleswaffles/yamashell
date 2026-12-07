@@ -27,17 +27,17 @@ int task_list(struct server *s,struct surface **out){
 }
 
 void card(struct ui *u,int i,float *x,float *y,float *w,float *h){
-	*w=screen_w*(screen_w>screen_h ? .5f : .64f);*h=*w*(screen_h-STATUS)/screen_w;
+	*w=ui_w*(ui_w>ui_h ? .5f : .64f);*h=*w*(ui_h-STATUS)/ui_w;
 	float slot=*w+28;
-	*x=screen_w/2.f-*w/2+(i-u->task_pos.x)*slot;
-	*y=STATUS+(screen_h-STATUS-*h)/2+14+(1-u->tasks.x)*screen_h;
+	*x=ui_w/2.f-*w/2+(i-u->task_pos.x)*slot;
+	*y=STATUS+(ui_h-STATUS-*h)/2+14+(1-u->tasks.x)*ui_h;
 	/* the cards after a closed one slide over its slot */
 	if(i>=u->gap_i){*x+=u->gap.x*slot;}
 	if(i==u->fly_i){*y+=u->fly.x;}
 	if(i==u->task_lift && u->lift.x<0){*y+=u->lift.x;}
 	/* pulled down it grows towards the full window, around its centre that follows half the finger */
 	if(i==u->task_lift && u->lift.x>0){
-		float g=1+fminf(u->lift.x/screen_h,.5f)*.8f,cx=*x+*w/2,cy=*y+*h/2+u->lift.x*.5f;
+		float g=1+fminf(u->lift.x/ui_h,.5f)*.8f,cx=*x+*w/2,cy=*y+*h/2+u->lift.x*.5f;
 		*w*=g;*h*=g;*x=cx-*w/2;*y=cy-*h/2;
 	}
 }
@@ -45,7 +45,7 @@ void card(struct ui *u,int i,float *x,float *y,float *w,float *h){
 /* fades as it goes up */
 float card_alpha(struct ui *u,int i){
 	float up=i==u->fly_i ? u->fly.x : i==u->task_lift ? fminf(u->lift.x,0) : 0;
-	return 1-clampf(-up/(screen_h*.6f),0,1);
+	return 1-clampf(-up/(ui_h*.6f),0,1);
 }
 
 void open_tasks(struct server *s,bool on){
@@ -95,7 +95,7 @@ void task_dismiss(struct server *s,int i){
 
 void zoom_from_card(struct ui *u,int i){
 	float x,y,w,h;card(u,i,&x,&y,&w,&h);
-	float z=clampf(w/screen_w,.05f,.95f);
+	float z=clampf(w/ui_w,.05f,.95f);
 	u->zoom_x=x/(1-z);u->zoom_y=(y-STATUS*z)/(1-z);u->zoom_from=true;
 	u->app.x=z;u->app.v=0;
 	u->dim.x=u->tasks.x*.92f;u->dim.v=0;spring_to(&u->dim,0);
@@ -107,7 +107,7 @@ void tasks_step(struct server *s,float dt){
 	if(u->fly_i>=0){
 		/* thrown up: speeds up until it is off screen, about 0.3 s */
 		u->fly.v-=6000*dt;u->fly.x+=u->fly.v*dt;
-		if(u->fly.x<-screen_h*.9f){
+		if(u->fly.x<-ui_h*.9f){
 			close_windows(s,u->fly_pid);
 			for(int i=0;i<MAX_TASKS;i++){if(!u->closing[i]){u->closing[i]=u->fly_pid;u->closing_at[i]=milliseconds();break;}}
 			u->gap_i=u->fly_i;u->gap.x=1;spring_to(&u->gap,0);
@@ -132,9 +132,9 @@ void draw_tasks(struct server *s){
 	char name[96];
 	if(u->task_focus>=n){u->task_focus=n>0 ? n-1 : 0;spring_to(&u->task_pos,(float)u->task_focus);}
 	l->n=0;
-	float off=(1-u->tasks.x)*screen_h;
-	rect(l,0,off,screen_w,screen_h*1.25f,0,(struct col){0,0,0,.92f},(struct col){0,0,0,.96f});
-	if(!n){text(u,l,F_TEXT,screen_w/2.f,off+screen_h/2.f,"No running apps",18,white(.7f),1);}
+	float off=(1-u->tasks.x)*ui_h;
+	rect(l,0,off,ui_w,ui_h*1.25f,0,(struct col){0,0,0,.92f},(struct col){0,0,0,.96f});
+	if(!n){text(u,l,F_TEXT,ui_w/2.f,off+ui_h/2.f,"No running apps",18,white(.7f),1);}
 	int top=u->fly_i>=0 ? u->fly_i : u->task_lift;
 	for(int pass=0;pass<2;pass++){
 		for(int i=0;i<n;i++){
@@ -150,7 +150,7 @@ void draw_tasks(struct server *s){
 		for(int i=0;i<n;i++){
 			if((i==top)!=pass){continue;}
 			float x,y,w,h;card(u,i,&x,&y,&w,&h);
-			if(x+w>0 && x<screen_w){renderer_thumb(list[i],x,y,w,h,card_alpha(u,i));}
+			if(x+w>0 && x<ui_w){renderer_thumb(list[i],x*ui_scale,y*ui_scale,w*ui_scale,h*ui_scale,card_alpha(u,i));}
 		}
 		begin(s);
 	}

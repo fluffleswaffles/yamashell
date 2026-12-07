@@ -25,7 +25,7 @@ enum{T_DOWN,T_MOVE,T_UP,T_CANCEL};
 
 /* logical pixels, app_scale physical pixels each */
 extern int app_w,app_h;
-extern const float app_scale;
+extern float app_scale;
 /* logical size -> pixels to load a picture or icon with */
 #define PX(v) ((int)lroundf((v)*app_scale))
 
@@ -40,6 +40,10 @@ void app_text(const char *utf8);
 
 int app_run(const char *title,const char *id);
 void app_redraw(void);
+/* an app_step in ms, also when nothing moves: a clock's next second */
+void app_wake(uint32_t ms);
+/* the hardware keyboard's letter keys type their Fn digits, like a PIN field */
+void app_numeric(bool on);
 bool app_caret(void);
 void app_offset(float x,float y);
 void app_view(float x0,float y0,float x1,float y1);
@@ -77,4 +81,12 @@ bool modal_step(float dt);
 void modal_draw(void);
 bool modal_touch(int state,double x,double y);
 bool modal_key(uint32_t key);
+/* a modal with a masked field: done gets the button and the text, and returns true to keep the card up for another step */
+void modal_entry(const char *title,const char *body,const char *const *buttons,int n,bool numeric,int max,bool (*done)(int,const char *));
+/* under the field: red text, the field cleared and shaken */
+void modal_error(const char *error);
+void modal_text(const char *value);
+bool modal_numeric(void);
+/* the caret blink for a field inside a modal */
+bool app_modal_caret(void);
 #endif

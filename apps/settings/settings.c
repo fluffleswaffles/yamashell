@@ -44,10 +44,10 @@ static const struct section sections[]={
 	{"Connections","Wi-Fi, Bluetooth, SIM",0xe63e,-1,K_NONE,{{"Wi-Fi",0xe63e},{"Bluetooth",0xe1a7},{"SIM",0xe32b}}},
 	{"Sounds and vibration","Volumes, vibration",0xe050,LEVEL_VOLUME,K_SOUND,{{0}}},
 	{"Notifications","App notifications",0xe7f4,-1,K_NONE,{{0}}},
-	{"Display","Brightness, screen timeout",0xe1ac,LEVEL_BRIGHTNESS,K_DISPLAY,{{0}}},
+	{"Display","Brightness, screen timeout, size",0xe1ac,LEVEL_BRIGHTNESS,K_DISPLAY,{{0}}},
 	{"Style","Wallpapers, color accent",0xe40a,-1,K_STYLE,{{0}}},
 	{"Language","Keyboard, system language",0xe894,-1,K_LANGUAGE,{{0}}},
-	{"Lock screen","Always-on display",0xe897,-1,K_LOCK,{{0}}},
+	{"Lock screen","Screen lock, always-on display",0xe897,-1,K_LOCK,{{0}}},
 	{"Security","Passwords, encryption",0xe32a,-1,K_NONE,{{0}}},
 	{"Apps","Installed apps",0xe5c3,-1,K_APPS,{{0}}},
 	{"About phone","Model, Linux version",0xe88e,-1,K_ABOUT,{{0}}},
@@ -78,12 +78,14 @@ static struct field apn_field;
 
 /* what a touch or OK hits on the screen in front, rebuilt with every frame */
 enum{H_OPEN,H_BACK,H_SLIDER,H_WALL,H_APP,H_LAUNCH,H_CHOICE,H_KEY,H_PICK,H_ACCENT,H_LANG,H_CAT};
-enum{P_CONTACTS,P_MESSAGES,P_DIM,P_SLEEP};
+enum{P_CONTACTS,P_MESSAGES,P_DIM,P_SLEEP,P_SIZE};
 static const struct{const char *title,*conf,*none;int def,times[7];}pickers[]={
 	{"Contacts key","key_contacts","Nothing",0,{0}},{"Messages key","key_messages","App menu",0,{0}},
 	{"Dim the screen after","dim_seconds",NULL,30,{15,30,60,120,0,-1}},
 	{"Turn the screen off after","sleep_seconds",NULL,60,{30,60,120,300,600,0,-1}},
+	{"Display size","scale",NULL,100,{85,100,115,130,-1}},
 };
+static bool reopen;
 static int picking=-1;
 struct hit{int act,arg;float x,y,w,h;};
 enum{G_NONE,G_TAP,G_SCROLL,G_SLIDER,G_PRESS};
@@ -261,10 +263,17 @@ static void time_text(int sec,char *buf,size_t n){
 	else{snprintf(buf,n,sec==60 ? "%d minute" : "%d minutes",sec/60);}
 }
 
+static void value_text(int k,int v,char *buf,size_t n){
+	static const char *sizes[NSCALES]={"Small","Default","Large","Larger"};
+	if(k!=P_SIZE){time_text(v,buf,n);return;}
+	snprintf(buf,n,"%d %%",v);
+	for(int i=0;i<NSCALES;i++){if(scales[i]==v){snprintf(buf,n,"%s, %d %%",sizes[i],v);}}
+}
+
 static void picker_row(float ox,float y,int k,bool front){
 	char buf[32];const char *v;
 	if(k<P_DIM){int a=onekey_app(k);v=a>=0 ? apps[a].name : pickers[k].none;}
-	else{time_text(picker_time(k),buf,sizeof(buf));v=buf;}
+	else{value_text(k,picker_time(k),buf,sizeof(buf));v=buf;}
 	if(front && 16+k==pressed){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
 	if(front){hit(H_KEY,k,ox,y,app_w,ROW);}
 	text(F_TEXT,ox+20,y+31,pickers[k].title,19,C_WHITE,1,0);
@@ -317,11 +326,85 @@ static float draw_language(float ox,float y,bool front){
 }
 
 #define C_AOD 13
+#define C_SCREENLOCK 21
+/* setting the screen lock in a modal: the current one first, then the new one twice */
+#define C_KEYPAD 22
+#define C_AUTO 23
+enum{LK_CURRENT,LK_NEW,LK_CONFIRM};
+static int lk_step,lk_kind;
+static char lk_first[64];
+static const char *const lk_buttons[]={"Cancel","Next"};
+
+static bool lk_done(int b,const char *entry);
+
+static void lk_ask(int step){
+	bool pin=(step==LK_CURRENT ? config_lock_kind() : lk_kind)==LOCK_PIN;
+	lk_step=step;
+	if(step==LK_CURRENT){modal_entry(pin ? "Current PIN" : "Current password","Enter it to change the screen lock.",lk_buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
+	else if(step==LK_NEW){modal_entry(pin ? "New PIN" : "New password",pin ? "4 or 5 digits." : "At least 4 characters.",lk_buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
+	else{modal_entry(pin ? "Repeat the PIN" : "Repeat the password","Once more, to be sure.",lk_buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
+}
+
+static void lk_chosen(int b){
+	if(b<0){return;}
+	if(b==LOCK_NONE){config_lock_set(LOCK_NONE,NULL);haptics_play(HAPTIC_OFF);return;}
+	lk_kind=b;lk_ask(LK_NEW);
+}
+
+static void lk_choose(void){
+	static const char *const buttons[]={"None","PIN","Password"};
+	modal("Screen lock","How the phone unlocks after the lock screen",buttons,3,lk_chosen);
+}
+
+static bool lk_done(int b,const char *entry){
+	if(b!=1){memset(lk_first,0,sizeof(lk_first));return false;}
+	bool pin=(lk_step==LK_CURRENT ? config_lock_kind() : lk_kind)==LOCK_PIN;
+	size_t n=strlen(entry);
+	if(lk_step==LK_CURRENT){
+		if(!config_lock_check(entry)){modal_error(pin ? "Wrong PIN" : "Wrong password");return true;}
+		lk_choose();
+		return true;
+	}
+	if(lk_step==LK_NEW){
+		if(pin && (n<PIN_MIN || n>PIN_MAX)){modal_error("Use 4 or 5 digits");return true;}
+		if(!pin && n<4){modal_error("Use at least 4 characters");return true;}
+		snprintf(lk_first,sizeof(lk_first),"%s",entry);lk_ask(LK_CONFIRM);
+		return true;
+	}
+	if(strcmp(entry,lk_first)){memset(lk_first,0,sizeof(lk_first));lk_ask(LK_NEW);modal_error("They don't match, start again");return true;}
+	memset(lk_first,0,sizeof(lk_first));
+	if(!config_lock_set(lk_kind,entry)){modal_error("Could not save it");return true;}
+	haptics_play(HAPTIC_CONFIRM);
+	return false;
+}
+
+static void lk_start(void){
+	if(config_lock_kind()!=LOCK_NONE){lk_ask(LK_CURRENT);}
+	else{lk_choose();}
+}
+
+static bool setting_on(const char *key,bool def){char v[8];return config_get(key,v,sizeof(v)) ? atoi(v)!=0 : def;}
+
+static const char *lk_value(void){int k=config_lock_kind();return k==LOCK_PIN ? "PIN" : k==LOCK_PASSWORD ? "Password" : "None, swipe to unlock";}
+
 static void draw_lock(float ox,float y,bool front){
 	separator(ox+16,y-1,ox+app_w);
 	choice(ox,y,ROW,C_AOD,"Always-on display","The clock on a dark screen when it is off",aod,1,front);
 	y+=ROW;
 	if(is_e6){text(F_TEXT,ox+20,y+22,"The E6's LCD keeps its backlight on for it",15,C_WHITE,.65f,0);y+=30;}
+	separator(ox+16,y-1,ox+app_w);
+	if(front){
+		if(pressed==C_SCREENLOCK){fill(ox+6,y+2,app_w-12,ROW-4,10,C_SELECT,C_SELECT2,.35f*press.x);}
+		hit(H_CHOICE,C_SCREENLOCK,ox,y,app_w,ROW);
+	}
+	text(F_TEXT,ox+20,y+31,"Screen lock",19,C_WHITE,1,0);
+	text(F_TEXT,ox+20,y+54,lk_value(),15,C_WHITE,.65f,0);
+	y+=ROW;
+	if(config_lock_kind()==LOCK_PIN){
+		separator(ox+20,y-1,ox+app_w);
+		choice(ox,y,ROW,C_KEYPAD,"Touch keypad","Digits on the screen under the lock screen",setting_on("lock_keypad",true),1,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
+		choice(ox,y,ROW,C_AUTO,"Unlock without OK","As soon as the last digit is in",setting_on("lock_auto",false),1,front);y+=ROW;
+	}
 	pagel.max=fmaxf(0,y+pagel.x+12-app_h);
 }
 
@@ -372,7 +455,8 @@ static float draw_accent(float ox,float y,bool front){
 static void draw_display(float ox,float y,bool front){
 	separator(ox+16,y-1,ox+app_w);
 	picker_row(ox,y,P_DIM,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
-	picker_row(ox,y,P_SLEEP,front);y+=ROW;
+	picker_row(ox,y,P_SLEEP,front);separator(ox+20,y+ROW-1,ox+app_w);y+=ROW;
+	picker_row(ox,y,P_SIZE,front);y+=ROW;
 	pagel.max=fmaxf(0,y+pagel.x+12-app_h);
 }
 
@@ -593,7 +677,7 @@ static void draw_picker(float ox,bool front){
 	if(picking>=P_DIM){
 		int cur=picker_time(picking);char buf[32];
 		for(int i=0;pickers[picking].times[i]>=0;i++,y+=ROW-16){
-			time_text(pickers[picking].times[i],buf,sizeof(buf));
+			value_text(picking,pickers[picking].times[i],buf,sizeof(buf));
 			choice(ox,y,ROW-16,i,buf,NULL,pickers[picking].times[i]==cur,1,front);
 			if(pickers[picking].times[i+1]>=0){separator(ox+20,y+ROW-17,ox+app_w);}
 		}
@@ -768,13 +852,20 @@ static void activate(struct hit *h){
 	else if(h->act==H_APP){open_detail(h->arg);}
 	else if(h->act==H_LAUNCH){launch(apps[detail].exec);}
 	else if(h->act==H_KEY){picking=h->arg;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};}
-	else if(h->act==H_CHOICE && picking>=P_DIM){char v[16];snprintf(v,sizeof(v),"%d",pickers[picking].times[h->arg]);config_set(pickers[picking].conf,v);back();}
+	else if(h->act==H_CHOICE && picking>=P_DIM){
+		char v[16];snprintf(v,sizeof(v),"%d",pickers[picking].times[h->arg]);
+		if(picking==P_SIZE && picker_time(P_SIZE)!=pickers[P_SIZE].times[h->arg]){reopen=true;app_quit();}
+		config_set(pickers[picking].conf,v);back();
+	}
 	else if(h->act==H_PICK || (h->act==H_CHOICE && picking>=0)){config_set(pickers[picking].conf,h->arg ? apps[h->arg-1].exec : "");back();}
 	else if(h->act==H_CHOICE && h->arg==14){char v[8]="1";config_get("modem_autostart",v,sizeof(v));flip("modem_autostart",strcmp(v,"0"));}
 	else if(h->act==H_CHOICE && h->arg==16){char v[8]="0";config_get("mobile_data",v,sizeof(v));flip("mobile_data",!strcmp(v,"1"));}
 	else if(h->act==H_CHOICE && h->arg==17){apn[0]=0;config_get("apn",apn,sizeof(apn));field_init(&apn_field,apn,sizeof(apn),false);apn_editing=true;}
 	else if(h->act==H_CHOICE && h->arg==15){sim_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};}
 	else if(h->act==H_CHOICE && h->arg==C_AOD){aod_toggle();}
+	else if(h->act==H_CHOICE && h->arg==C_SCREENLOCK){lk_start();}
+	else if(h->act==H_CHOICE && h->arg==C_KEYPAD){flip("lock_keypad",setting_on("lock_keypad",true));}
+	else if(h->act==H_CHOICE && h->arg==C_AUTO){flip("lock_auto",setting_on("lock_auto",false));}
 	else if(h->act==H_CHOICE && h->arg==C_VIBRA){vibra=flip("vibra",vibra);}
 	else if(h->act==H_CHOICE && h->arg==C_TOUCH){if(vibra){touch_vibra=flip("touch_vibra",touch_vibra);}}
 	else if(h->act==H_CHOICE && h->arg==C_DEV){dev_page=true;spring_to(&sub,1);focus=-1;subl=(struct scroll){0};dev_open();}
@@ -865,9 +956,12 @@ void app_touch(int state,double x,double y){
 	if(h){activate(h);}
 }
 
-int main(void){
+int main(int argc,char **argv){
 	signal(SIGCHLD,SIG_IGN); /* launched apps are never waited for */
+	for(int i=0;argc==2 && !strcmp(argv[1],"display") && i<NSECTIONS;i++){if(sections[i].kind==K_DISPLAY){open_page(i);slide=(struct spring){1,0,1};}}
+	for(int i=0;argc==2 && !strcmp(argv[1],"aod") && i<NSECTIONS;i++){if(sections[i].kind==K_LOCK){open_page(i);slide=(struct spring){1,0,1};if(!aod){aod_toggle();}}}
 	int ret=app_run("Settings","yamashell-settings");
 	dev_close();
+	if(reopen){execl("/proc/self/exe","yamashell-settings","display",(char *)NULL);}
 	return ret;
 }

@@ -27,8 +27,8 @@ static const struct{const char *label,*busy;uint32_t icon,colour;int sig;}entrie
 #define PM_CANCEL_ROW PM_ENTRIES
 
 static void panel(struct ui *u,float *x,float *y,float *w,float *h){
-	*w=fminf(screen_w-32,PM_W);*h=2*PM_PAD+PM_ENTRIES*(PM_TRACK+PM_GAP)+PM_CANCEL;
-	*x=(screen_w-*w)/2;*y=(screen_h-*h)/2+(1-u->pmenu.x)*40;
+	*w=fminf(ui_w-32,PM_W);*h=2*PM_PAD+PM_ENTRIES*(PM_TRACK+PM_GAP)+PM_CANCEL;
+	*x=(ui_w-*w)/2;*y=(ui_h-*h)/2+(1-u->pmenu.x)*40;
 }
 
 static void row(struct ui *u,int i,float *x,float *y,float *w,float *h){
@@ -121,7 +121,7 @@ bool pmenu_touch(struct server *s,double x,double y,int state){
 	}
 	if(state!=1){return true;}
 	panel(u,&px,&py,&pw,&ph);
-	if(x<EDGE || x>screen_w-EDGE || x<px || x>=px+pw || y<py || y>=py+ph){ui_power_menu(s,false);return true;}
+	if(x<EDGE || x>ui_w-EDGE || x<px || x>=px+pw || y<py || y>=py+ph){ui_power_menu(s,false);return true;}
 	for(int i=0;i<PM_ENTRIES;i++){
 		row(u,i,&rx,&ry,&rw,&rh);
 		if(y>=ry && y<ry+rh){
@@ -153,7 +153,7 @@ bool pmenu_moving(struct ui *u){
 void pmenu_draw(struct ui *u,struct layer *dyn){
 	float px,py,pw,ph,x,y,w,h,a=clampf(u->pmenu.x,0,1);
 	if(u->pmenu.x<=.01f){return;}
-	rect(dyn,0,0,screen_w,screen_h,0,(struct col){0,0,0,.6f*a},(struct col){0,0,0,.6f*a});
+	rect(dyn,0,0,ui_w,ui_h,0,(struct col){0,0,0,.6f*a},(struct col){0,0,0,.6f*a});
 	panel(u,&px,&py,&pw,&ph);
 	rect(dyn,px,py,pw,ph,24,rgb(0x333333,.97f*a),rgb(0x1a1a1a,.97f*a));
 	for(int i=0;i<PM_ENTRIES;i++){

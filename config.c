@@ -7,6 +7,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/random.h>
+#include <crypt.h>
 #include "config.h"
 
 #define LINE 512
@@ -58,6 +60,51 @@ void config_set(const char *key,const char *val){
 	if(fclose(out) || rename(tmp,path)){unlink(tmp);}
 }
 
+int config_lock_kind(void){
+	char v[16],h[8];
+	if(!config_get("lock_secret",h,sizeof(h)) || h[0]!='$' || !config_get("lock_kind",v,sizeof(v))){return LOCK_NONE;}
+	return !strcmp(v,"pin") ? LOCK_PIN : !strcmp(v,"password") ? LOCK_PASSWORD : LOCK_NONE;
+}
+
+bool config_lock_check(const char *input){
+	char h[LINE];
+	if(config_lock_kind()==LOCK_NONE){return true;}
+	if(!config_get("lock_secret",h,sizeof(h))){return false;}
+	const char *c=crypt(input,h);
+	return c && c[0]=='$' && !strcmp(c,h);
+}
+
+bool config_lock_set(int kind,const char *input){
+	static const char abc[]="./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+	if(kind==LOCK_NONE){config_set("lock_kind","none");config_set("lock_secret","");config_set("lock_length","");return true;}
+	unsigned char r[16];char salt[32];
+	if(getrandom(r,sizeof(r),0)!=(ssize_t)sizeof(r)){return false;}
+	memcpy(salt,"$6$",3);
+	for(int i=0;i<16;i++){salt[3+i]=abc[r[i]&63];}
+	salt[19]='$';salt[20]=0;
+	const char *c=crypt(input,salt);
+	if(!c || strncmp(c,"$6$",3)){return false;}
+	config_set("lock_secret",c);
+	config_set("lock_kind",kind==LOCK_PIN ? "pin" : "password");
+	/* for unlocking on the last digit */
+	char n[8];snprintf(n,sizeof(n),"%d",kind==LOCK_PIN ? (int)strlen(input) : 0);config_set("lock_length",n);
+	return true;
+}
+
+uint64_t config_hash(const char *const *skip,int nskip){
+	char path[300],line[LINE];uint64_t h=1469598103934665603ULL;
+	if(!file(path,sizeof(path))){return 0;}
+	FILE *f=fopen(path,"r");
+	if(!f){return 0;}
+	while(fgets(line,sizeof(line),f)){
+		bool skipped=false;
+		for(int i=0;i<nskip && !skipped;i++){skipped=match(line,skip[i])!=NULL;}
+		for(const unsigned char *p=(const unsigned char *)line;!skipped && *p;p++){h=(h^*p)*1099511628211ULL;}
+	}
+	fclose(f);
+	return h;
+}
+
 const char *config_device(void){
 	char c[256]={0};size_t len=0;
 	FILE *f=fopen("/sys/firmware/devicetree/base/compatible","r");
@@ -73,6 +120,13 @@ bool config_aod(void){
 	char v[8];
 	if(config_get("aod",v,sizeof(v))){return atoi(v)!=0;}
 	return strcmp(config_device(),"e6")!=0;
+}
+
+const int scales[NSCALES]={85,100,115,130};
+float config_scale(void){
+	char v[8];
+	if(config_get("scale",v,sizeof(v))){for(int i=0;i<NSCALES;i++){if(atoi(v)==scales[i]){return scales[i]/100.f;}}}
+	return 1;
 }
 
 const struct accent accents[NACCENTS]={

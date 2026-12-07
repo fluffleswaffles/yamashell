@@ -32,7 +32,7 @@
 #define QUADS 4096 /* per frame, the vertex buffer holds that many */
 #define TEXTURES 64
 
-const float app_scale=1.25f;
+float app_scale=1.25f;
 int app_w=512,app_h=360;
 /* 20 bytes: positions and box coords in quarter pixels, prm = half size, radius, mode*4 */
 struct vtx{int16_t x,y,u,v;uint8_t r,g,b,a;int16_t hw,hh,rad,mode;};
@@ -56,7 +56,8 @@ static struct{
 	struct vtx v[QUADS*4];int nq,first;
 	int pw,ph,touch;uint32_t last;
 	bool configured,quit,redraw,moving,resized,focused,caret,activated;
-	uint32_t edited;
+	uint32_t edited,wake,stepped;
+	bool numeric;
 }a={.pw=640,.ph=450,.touch=-1};
 /* clip in physical pixels */
 static float cx0,cy0,cx1,cy1;
@@ -65,7 +66,10 @@ static void stop(int signal){(void)signal;stopping=1;}
 
 uint32_t app_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint32_t)(t.tv_sec*1000+t.tv_nsec/1000000);}
 void app_redraw(void){a.redraw=true;}
+void app_numeric(bool on){a.numeric=on;}
+void app_wake(uint32_t ms){a.wake=app_ms()+(ms ? ms : 1);}
 bool app_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500 && !modal_shown();}
+bool app_modal_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500;}
 void app_quit(void){a.quit=true;}
 bool app_focused(void){return a.focused;}
 bool app_activated(void){return a.activated;}
@@ -355,6 +359,17 @@ static void key(void *data,struct wl_keyboard *k,uint32_t serial,uint32_t time,u
 	a.edited=app_ms();
 	char value[64];
 	int n=a.keys ? xkb_state_key_get_utf8(a.keys,code+8,value,sizeof(value)) : 0;
+	/* a PIN field: the letter keys type their Fn digits */
+	xkb_mod_index_t lv3=a.keymap ? xkb_keymap_mod_get_index(a.keymap,"Mod5") : XKB_MOD_INVALID;
+	if((modal_numeric() || (a.numeric && !modal_shown())) && n>0 && (value[0]<'0' || value[0]>'9') && lv3!=XKB_MOD_INVALID){
+		struct xkb_state *fn=xkb_state_new(a.keymap);
+		if(fn){
+			char digit[8];xkb_state_update_mask(fn,0,0,1u<<lv3,0,0,xkb_state_serialize_layout(a.keys,XKB_STATE_LAYOUT_EFFECTIVE));
+			int d=xkb_state_key_get_utf8(fn,code+8,digit,sizeof(digit));
+			if(d==1 && digit[0]>='0' && digit[0]<='9'){memcpy(value,digit,2);n=1;}
+			xkb_state_unref(fn);
+		}
+	}
 	bool printable=n>0 && n<(int)sizeof(value) && (unsigned char)value[0]>=32;
 	if(code==KEY_ESC && printable){
 		if(!modal_shown()){app_text(value);}
@@ -364,6 +379,7 @@ static void key(void *data,struct wl_keyboard *k,uint32_t serial,uint32_t time,u
 		app_key(code);
 		if(printable && !modal_shown()){app_text(value);}
 	}
+	else if(printable){modal_text(value);}
 	a.redraw=true;
 }
 static void keymap(void *data,struct wl_keyboard *k,uint32_t format,int32_t fd,uint32_t size){
@@ -489,6 +505,7 @@ int app_run(const char *title,const char *id){
 	struct sigaction action={.sa_handler=stop};sigemptyset(&action.sa_mask);
 	sigaction(SIGTERM,&action,NULL);sigaction(SIGINT,&action,NULL);
 	theme_load();
+	app_scale=1.25f*config_scale();
 	a.display=wl_display_connect(NULL);
 	if(!a.display){fprintf(stderr,"%s: no wayland display\n",id);return 1;}
 	struct wl_registry *registry=wl_display_get_registry(a.display);
@@ -518,13 +535,26 @@ int app_run(const char *title,const char *id){
 			if(!frame()){fprintf(stderr,"%s: swap failed %#x\n",id,eglGetError());ret=1;}
 		}
 		else{
+
 			struct pollfd pending={wl_display_get_fd(a.display),POLLIN,0};
+			while(wl_display_prepare_read(a.display)){wl_display_dispatch_pending(a.display);}
 			wl_display_flush(a.display);
-			bool blink=a.caret && a.focused && !modal_shown();
-			int delay=blink ? 500-(app_ms()-a.edited)%500 : 1000;
+			bool blink=a.caret && a.focused;
+			uint32_t now=app_ms();
+			if(now-a.stepped>1000){a.stepped=now;}
+			int delay=blink ? 500-(int)((now-a.edited)%500) : 1000-(int)(now-a.stepped);
+			if(a.wake){int w=(int)(a.wake-now);delay=w<=0 ? 0 : w<delay ? w : delay;}
 			int ready=poll(&pending,1,delay);
-			if(ready>0){if(wl_display_dispatch(a.display)<0){break;}}
-			else if(!ready){a.redraw=app_step(delay/1000.f) || blink;}
+			if(ready>0){if(wl_display_read_events(a.display)<0 || wl_display_dispatch_pending(a.display)<0){break;}}
+			else{wl_display_cancel_read(a.display);}
+			now=app_ms();
+			bool woken=a.wake && (int)(a.wake-now)<=0;
+			/* the steps keep their second while events keep coming */
+			if(!ready || woken || now-a.stepped>=1000){
+				if(woken){a.wake=0;}
+				float dt=(now-a.stepped)/1000.f;a.stepped=now;
+				a.redraw=app_step(dt) || (blink && !ready);
+			}
 		}
 	}
 	if(a.egl!=EGL_NO_DISPLAY){

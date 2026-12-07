@@ -17,8 +17,8 @@ if [ "${2:-}" = host ]; then
 	if [ -n "${SANITIZE:-}" ]; then
 		CC=("${HOST_CC:-clang}" -DYAMASHELL_HOST -fsanitize=address,undefined -fno-omit-frame-pointer)
 	fi
-	read -ra FLAGS <<< "$(pkg-config --cflags --libs wayland-server xkbcommon egl glesv2 freetype2 libpng libjpeg libsystemd) -lm"
-	read -ra APP_FLAGS <<< "$(pkg-config --cflags --libs wayland-client wayland-egl xkbcommon egl glesv2 freetype2 libpng libjpeg) -lm"
+	read -ra FLAGS <<< "$(pkg-config --cflags --libs wayland-server xkbcommon egl glesv2 freetype2 libpng libjpeg libsystemd) -lm -lcrypt"
+	read -ra APP_FLAGS <<< "$(pkg-config --cflags --libs wayland-client wayland-egl xkbcommon egl glesv2 freetype2 libpng libjpeg) -lm -lcrypt"
 else
 	SYSROOT="$TOP/work/sysroot-alpine"
 	"$TOP/linux/initramfs/sysroot.sh" "$SYSROOT"
@@ -29,8 +29,8 @@ else
 	APP_FLAGS=(-I"$SYSROOT/usr/include/freetype2" -L"$OUT/../vc-khrn" -lvcgl -lwayland-client -lwayland-egl -lxkbcommon -lfreetype -lpng16 -ljpeg -lm)
 fi
 "${CC[@]}" -std=gnu11 -O2 -g -Wall -Wextra -Werror -I"$OUT" -I"$HERE" \
-	"$HERE/server.c" "$HERE/render.c" "$HERE/shell.c" "$HERE/input.c" "$HERE/data.c" "$HERE/console.c" "$HERE/ui.c" "$HERE/call.c" "$HERE/draw.c" "$HERE/status.c" "$HERE/shade.c" "$HERE/tasks.c" "$HERE/apps.c" "$HERE/notify.c" "$HERE/power.c" "$HERE/powermenu.c" "$HERE/proximity.c" "$HERE/lock.c" "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/image.c" "$OUT/xdg-shell.c" "$OUT/xdg-decoration.c" "$OUT/e6-vc-image.c" \
-	"$HERE/sound.c" "$HERE/haptics.c" "$HERE/apps/common/messages.c" "$HERE/apps/common/modem.c" "$HERE/apps/common/contacts.c" "$HERE/apps/common/sensors.c" -o "$OUT/yamashell" "${FLAGS[@]}"
+	"$HERE/server.c" "$HERE/render.c" "$HERE/shell.c" "$HERE/input.c" "$HERE/data.c" "$HERE/console.c" "$HERE/ui.c" "$HERE/call.c" "$HERE/alarm.c" "$HERE/draw.c" "$HERE/status.c" "$HERE/shade.c" "$HERE/tasks.c" "$HERE/home.c" "$HERE/tiles.c" "$HERE/apps.c" "$HERE/notify.c" "$HERE/power.c" "$HERE/powermenu.c" "$HERE/proximity.c" "$HERE/lock.c" "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/image.c" "$OUT/xdg-shell.c" "$OUT/xdg-decoration.c" "$OUT/e6-vc-image.c" \
+	"$HERE/sound.c" "$HERE/haptics.c" "$HERE/apps/common/messages.c" "$HERE/apps/common/modem.c" "$HERE/apps/common/contacts.c" "$HERE/apps/common/sensors.c" "$HERE/apps/common/alarms.c" -o "$OUT/yamashell" "${FLAGS[@]}"
 for app in "$HERE"/apps/*/; do
 	name=$(basename "$app")
 	[ "$name" != common ] || continue

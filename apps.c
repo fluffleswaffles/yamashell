@@ -174,7 +174,7 @@ int apps_load(struct app **out,int icon_size){
 				if(!grown){break;}
 				list=grown;
 			}
-			if(snprintf(path,sizeof(path),"%sapplications/%s",dirs[d],e->d_name)<(int)sizeof(path) && parse(path,&list[n])){n++;}
+			if(snprintf(path,sizeof(path),"%sapplications/%s",dirs[d],e->d_name)<(int)sizeof(path) && parse(path,&list[n])){list[n].id=strndup(e->d_name,len-8);n++;}
 		}
 		closedir(dir);
 	}
@@ -191,6 +191,6 @@ unsigned char *icon_load(const char *name,int size){
 }
 
 void apps_free(struct app *list,int n){
-	for(int i=0;i<n;i++){free(list[i].name);free(list[i].exec);free(list[i].icon_name);free(list[i].icon);}
+	for(int i=0;i<n;i++){free(list[i].id);free(list[i].name);free(list[i].exec);free(list[i].icon_name);free(list[i].icon);}
 	free(list);
 }

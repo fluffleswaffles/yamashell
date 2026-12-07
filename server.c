@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <time.h>
 #include <limits.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include "yamashell.h"
 #include "e6-vc-image-server.h"
@@ -100,6 +101,20 @@ void surface_activate(struct server *s, bool on){
 	v->activated=on; v->configure_serial=wl_display_next_serial(s->display);
 	xdg_toplevel_send_configure(v->role, screen_w,screen_h-s->inset,&a);
 	xdg_surface_send_configure(v->xdg,v->configure_serial);
+}
+
+void surface_inset(struct server *s, int inset){
+	struct surface *v;
+	if(inset==s->inset){return;}
+	s->inset=inset;
+	wl_list_for_each(v,&s->surfaces,link){
+		if(!v->xdg || !v->role || v->parent || !v->configured){continue;}
+		uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
+		struct wl_array a={v->activated ? sizeof(states) : sizeof(states[0]),sizeof(states),states};
+		v->y=inset; v->configure_serial=wl_display_next_serial(s->display);
+		xdg_toplevel_send_configure(v->role, screen_w,screen_h-inset,&a);
+		xdg_surface_send_configure(v->xdg,v->configure_serial);
+	}
 }
 
 void surface_focus_next(struct server *s){
@@ -512,6 +527,9 @@ int main(int argc, char **argv){
 		screen_w=w;screen_h=h;
 	}
 	wl_list_init(&s.surfaces); wl_list_init(&s.keyboards); wl_list_init(&s.pointers); wl_list_init(&s.touches); wl_list_init(&s.devices);wl_list_init(&s.outputs);wl_list_init(&s.buffers);
+#ifndef YAMASHELL_HOST
+	if(!s.headless){setpriority(PRIO_PROCESS,0,-5);}
+#endif
 	if(!renderer_init(&s)){fprintf(stderr,"yamashell: renderer init failed (EGL %#x)\n",eglGetError()); return 1;}
 	s.display=wl_display_create(); s.loop=wl_display_get_event_loop(s.display);
 	const char *rate=getenv("YAMASHELL_FPS");

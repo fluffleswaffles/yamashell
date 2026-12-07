@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 0 64 64"
+   version="1.1"
+   id="svg11"
+   sodipodi:docname="yamashell-clock.svg"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview11"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="5.9473293"
+     inkscape:cx="14.292129"
+     inkscape:cy="39.009106"
+     inkscape:window-width="1360"
+     inkscape:window-height="831"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg11" />
+  <defs
+     id="defs6">
+    <linearGradient
+       id="tile"
+       x1="32"
+       x2="32"
+       y1="1.4"
+       y2="63"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         stop-color="#474747"
+         offset="0"
+         id="stop1" />
+      <stop
+         stop-color="#212121"
+         offset="1"
+         id="stop2" />
+    </linearGradient>
+    <linearGradient
+       id="rim"
+       x1="32"
+       x2="32"
+       y1="12"
+       y2="56"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         stop-color="#e9e9e9"
+         offset="0"
+         id="stop3" />
+      <stop
+         stop-color="#a9a9a9"
+         offset="1"
+         id="stop4" />
+    </linearGradient>
+    <radialGradient
+       id="face"
+       cx="29"
+       cy="30"
+       r="20"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(0,-1.590176)">
+      <stop
+         stop-color="#ffffff"
+         offset="0"
+         id="stop5" />
+      <stop
+         stop-color="#dcdcdc"
+         offset="1"
+         id="stop6" />
+    </radialGradient>
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#rim"
+       id="linearGradient12"
+       gradientUnits="userSpaceOnUse"
+       x1="32"
+       y1="12"
+       x2="32"
+       y2="56"
+       gradientTransform="translate(-2,3.804172)" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#rim"
+       id="linearGradient13"
+       gradientUnits="userSpaceOnUse"
+       x1="32"
+       y1="12"
+       x2="32"
+       y2="56"
+       gradientTransform="translate(2,3.8041725)" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#rim"
+       id="linearGradient14"
+       gradientUnits="userSpaceOnUse"
+       x1="32"
+       y1="12"
+       x2="32"
+       y2="56"
+       gradientTransform="translate(0,-1.590176)" />
+  </defs>
+  <path
+     d="M 47.58,1.38 H 16.44 C 7.76,1.38 0.78,8.28 0.78,16.85 v 30.77 c 0,8.57 6.98,15.46 15.66,15.46 h 31.14 c 8.68,0 15.66,-6.89 15.66,-15.46 V 16.85 C 63.24,8.28 56.26,1.38 47.58,1.38 Z"
+     fill="url(#tile)"
+     stroke="#515151"
+     stroke-width="1.36"
+     id="path6" />
+  <path
+     d="m 11.5,23.304172 a 8.5,8.5 0 0 1 12,-11 z"
+     fill="url(#rim)"
+     id="path7"
+     style="fill:url(#linearGradient13)" />
+  <path
+     d="m 52.5,23.304172 a 8.5,8.5 0 0 0 -12,-11 z"
+     fill="url(#rim)"
+     id="path8"
+     style="fill:url(#linearGradient12)" />
+  <path
+     d="m 20.178945,46.592284 -2.842199,5.782309 m 25.600101,-6.371781 3.952543,6.371781"
+     stroke="#a9a9a9"
+     stroke-width="3.2"
+     stroke-linecap="round"
+     id="path9"
+     sodipodi:nodetypes="cccc" />
+  <circle
+     cx="32"
+     cy="32.409824"
+     r="19"
+     fill="url(#rim)"
+     id="circle9"
+     style="fill:url(#linearGradient14)" />
+  <circle
+     cx="32"
+     cy="32.409824"
+     r="15.5"
+     fill="url(#face)"
+     id="circle10"
+     style="fill:url(#face)" />
+  <path
+     d="m 32,32.409824 v -10.5 m 0,10.5 7,4"
+     stroke="#262626"
+     stroke-width="2.8"
+     stroke-linecap="round"
+     id="path10" />
+  <path
+     d="m 32,32.409824 -6,10"
+     stroke="#ffb02e"
+     stroke-width="1.6"
+     stroke-linecap="round"
+     id="path11" />
+  <circle
+     cx="32"
+     cy="32.409824"
+     r="2.2"
+     fill="#ffb02e"
+     id="circle11" />
+</svg>

@@ -80,6 +80,8 @@ struct server{
 	GLint alpha, native, bounds, opaque_bounds, fade;
 	const char *capture;
 	uint64_t frames, uploaded, uploads, upload_ms, present_ms;
+	unsigned char *upload_buf;
+	size_t upload_cap;
 	uint32_t repaint_started,repaint_interval;
 	int inset; /* status bar height above the windows, 0 without the shell UI */
 	float zoom, zoom_x, zoom_y; /* windows scaled by zoom around (zoom_x, zoom_y): open / home animation */
@@ -105,6 +107,8 @@ bool surface_visible(struct surface *v);
 void surface_focus(struct surface *v);
 void surface_focus_next(struct server *s);
 void surface_activate(struct server *s, bool on);
+/* a new status bar height: windows move below it and get the new size */
+void surface_inset(struct server *s, int inset);
 void surface_restack(struct surface *v,struct surface *sibling,bool above);
 void surface_position(struct surface *v, int64_t *x, int64_t *y);
 void shell_init(struct server *s);
@@ -122,6 +126,8 @@ void input_pointer(struct server *s, uint32_t time, double x, double y);
 void input_button(struct server *s, uint32_t time, uint32_t button, uint32_t state);
 void input_touch(struct server *s, uint32_t time, int id, double x, double y, int state);
 void input_key_tap(struct server *s, uint32_t key);
+void input_numeric(struct server *s, bool on);
+int input_fn_utf8(struct server *s, uint32_t key, char *out, size_t n);
 
 void input_keymap(struct server *s);
 void input_language(struct server *s, char *out, size_t n);

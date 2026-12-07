@@ -51,7 +51,7 @@ bool keyboard_touch(int state,double x,double y,bool numeric){
 	int r=(down_y-(app_h-keyboard_height()))/40;if(r<0 || r>3){return true;}
 	const char *s=row(r,numeric);int len=strlen(s),n=len+((r==2 || r==3) ? 1 : 0),c=down_x*n/app_w;
 	if(c<0 || c>=n){return true;}
-	if(c==len){if(r==2){app_key(KEY_BACKSPACE);}else if(numeric){app_key(KEY_ENTER);}else{shift=!shift;}}
-	else{char value[2]={shift && s[c]>='a' && s[c]<='z' ? s[c]-32 : s[c],0};app_text(value);}
+	if(c==len){uint32_t k=r==2 ? KEY_BACKSPACE : KEY_ENTER;if(r==2 || numeric){if(!modal_key(k)){app_key(k);}}else{shift=!shift;}}
+	else{char value[2]={shift && s[c]>='a' && s[c]<='z' ? s[c]-32 : s[c],0};if(modal_shown()){modal_text(value);}else{app_text(value);}}
 	return true;
 }

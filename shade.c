@@ -12,8 +12,6 @@
 #include "haptics.h"
 #include "../charging/state.h"
 
-struct toggle toggles[]={{"WLAN",0xe648,false,true},{"Bluetooth",0xe1a9,false,true},{"Silent",0xe04f,false,false},{"Torch",0xe3e7,false,false}};
-#define NTOGGLES (int)(sizeof(toggles)/sizeof(*toggles))
 #define TORCH_LED "/sys/class/leds/e6:white:torch/brightness"
 #define TORCH_MS (15*60*1000)
 
@@ -32,19 +30,20 @@ static int icon_slot(struct ui *u,const char *name){
 	}
 	if(k<0){
 		struct nicon *c=&u->nicons[k=old];
-		unsigned char *big=icon_load(name,40),*small=big ? icon_load(name,20) : NULL;
+		int bs=phys(40),ss=phys(20);
+		unsigned char *big=icon_load(name,bs),*small=big ? icon_load(name,ss) : NULL;
 		snprintf(c->name,sizeof(c->name),"%s",name);
 		c->ok=big && small;
 		if(c->ok){
-			int i=APP_SLOTS+k,ax=i%(ATLAS_W/ICON)*ICON,ay=GLYPHS_H+i/(ATLAS_W/ICON)*ICON;
-			for(int y=0;y<40;y++){memcpy(u->pixels+((size_t)(ay+y)*ATLAS_W+ax)*4,big+(size_t)y*40*4,40*4);}
+			int ax=cell_x(APP_SLOTS+k),ay=cell_y(APP_SLOTS+k);
+			for(int y=0;y<bs;y++){memcpy(u->pixels+((size_t)(ay+y)*ATLAS_W+ax)*4,big+(size_t)y*bs*4,(size_t)bs*4);}
 
-			for(int y=0;y<20;y++){for(int x=0;x<20;x++){
-				const unsigned char *p=small+((size_t)y*20+x)*4;unsigned char *d=u->pixels+((size_t)(ay+y)*ATLAS_W+ax+42+x)*4;
+			for(int y=0;y<ss;y++){for(int x=0;x<ss;x++){
+				const unsigned char *p=small+((size_t)y*ss+x)*4;unsigned char *d=u->pixels+((size_t)(ay+y)*ATLAS_W+ax+bs+2+x)*4;
 				float luma=p[3] ? (.3f*p[0]+.59f*p[1]+.11f*p[2])/p[3] : 0;
 				d[0]=d[1]=d[2]=d[3]=(unsigned char)(p[3]*(.35f+.65f*fminf(luma,1)));
 			}}
-			dirty_rows(u,ay,ay+40);
+			dirty_rows(u,ay,ay+bs);
 		}
 		free(big);free(small);
 	}
@@ -66,8 +65,8 @@ int note_slot(struct ui *u,const struct note *n){
 void note_icon(struct ui *u,struct layer *l,float cx,float cy,int slot,uint32_t ic,int size,float a){
 	bool small=size==20;
 	if(slot<0){icon(u,l,cx,cy,ic,size*3/4,small ? white(.9f*a) : rgb(theme_accent,a));return;}
-	int i=APP_SLOTS+slot;
-	quad_atlas(l,i%(ATLAS_W/ICON)*ICON+(small ? 42 : 0),GLYPHS_H+i/(ATLAS_W/ICON)*ICON,size,size,roundf(cx-size/2.f),roundf(cy-size/2.f),size,size,white(small ? .9f*a : a),2);
+	int i=APP_SLOTS+slot,ps=phys(size);
+	quad_pixels(l,cell_x(i)+(small ? phys(40)+2 : 0),cell_y(i),ps,ps,cx-ps/ui_scale/2,cy-ps/ui_scale/2,white(small ? .9f*a : a),2);
 }
 
 /* icon, title and one line of text, cut to the screen */
@@ -80,16 +79,27 @@ static void note_row(struct ui *u,struct layer *l,float x,float y,float w,uint32
 	text(u,l,F_TEXT,x+58,y+53,buf,15,white(.65f*a),0);
 }
 
+static void slider_box(int k,float *x,float *y,float *w){
+	bool wide=ui_w>ui_h;float sw=wide ? (ui_w-24)/2.f : ui_w-24;
+	*x=12+(wide ? k*sw : 0);*y=STATUS+124+(wide ? 0 : k*40);*w=sw;
+}
+
 /* icon, track and knob */
-static void slider(struct ui *u,struct layer *l,int k,float x,float y,float w){
-	int v=level_get(k);float a=v<0 ? .42f : 1,tx=x+44,tw=w-56,cy=y+20,f=v<0 ? 0 : tw*v/100.f;
+static void slider(struct ui *u,struct layer *l,int k,float oy){
+	float x,y,w;slider_box(k,&x,&y,&w);y+=oy;
+	int v=u->shade_levels[k];float a=v<0 ? .42f : 1,tx=x+44,tw=w-56,cy=y+20,f=v<0 ? 0 : tw*v/100.f;
 	icon(u,l,x+18,cy,k==LEVEL_BRIGHTNESS ? I_BRIGHTNESS : I_VOLUME,24,white(.85f*a));
 	rect(l,tx,cy-3,tw,6,3,rgb(0x484848,a),rgb(0x484848,a));
 	if(v<0){return;}
 	rect(l,tx,cy-3,f,6,3,rgb(theme_accent,1),rgb(theme_accent2,1));
 	rect(l,tx+f-10,cy-10,20,20,10,white(1),white(1));
-	/* the item reaches past the track ends so 0 and 100 are easy to hit */
-	item(u,L_SHADE,A_SLIDER,k,tx-12,y,tw+24,40);
+}
+
+void shade_draw_sliders(struct ui *u,struct layer *dyn){
+	if(u->shade.x<=0 || u->tile_edit.x>=1){return;}
+	/* the lock screen is drawn before this layer: what it covers is left out */
+	float oy=-(1-u->shade.x)*ui_h;
+	for(int k=0;k<=LEVEL_VOLUME;k++){float x,y,w;slider_box(k,&x,&y,&w);if(y+oy>=u->lock.x*ui_h){slider(u,dyn,k,oy);}}
 }
 
 static void detent(int was,int now){
@@ -98,50 +108,37 @@ static void detent(int was,int now){
 	else if(was/10!=now/10 || was<=0){haptics_play(HAPTIC_TICK);}
 }
 
+/* a drag sends more moves than frames */
 void slider_set(struct server *s,const struct item *it,double x){
-	int was=level_get(it->arg);
-	level_set(it->arg,(int)lround((x-it->x-12)*100/(it->w-24)));
-	detent(was,level_get(it->arg));
-	s->ui->dirty=true;schedule_repaint(s,true);
+	struct ui *u=s->ui;int k=it->arg,now=(int)lround((x-it->x-12)*100/(it->w-24));
+	now=now<0 ? 0 : now>100 ? 100 : now;
+	if(k==LEVEL_BRIGHTNESS && now<MIN_BRIGHTNESS){now=MIN_BRIGHTNESS;}
+	detent(u->shade_levels[k],now);
+	if(now!=u->shade_levels[k]){u->shade_levels[k]=now;u->slider_pending[k]=now;}
+	schedule_repaint(s,true);
 }
 
 void slider_step(struct server *s,const struct item *it,int step){
 	int was=level_get(it->arg);
 	level_set(it->arg,was+step);
-	detent(was,level_get(it->arg));
-	s->ui->dirty=true;schedule_repaint(s,true);
+	int now=level_get(it->arg);detent(was,now);
+	if(it->arg<=LEVEL_VOLUME){s->ui->shade_levels[it->arg]=now;}
+	schedule_repaint(s,true);
 }
 
-/* the sheet's gradient at y, so the covers over the scrolled list match the background */
-static struct col shade_col(float y){
-	float t=clampf((y+screen_h*.25f)/(screen_h*1.25f),0,1);
-	return rgb((uint32_t)(0x26-0x1c*t)*0x010101,.97f);
-}
 
-/* background behind the list, the list itself, then covers with the toggles above and the handle below */
 void shade_build(struct ui *u){
-	struct layer *bg=&u->layers[L_SHADE],*list=&u->layers[L_NOTES],*top=&u->layers[L_SHADE_TOP],*toast=&u->layers[L_TOAST];struct status st=u->st;
-	float y0=-screen_h*.25f;
+	struct layer *list=&u->layers[L_NOTES],*top=&u->layers[L_SHADE_TOP],*toast=&u->layers[L_TOAST];struct status st=u->st;
 	/* side by side in landscape, one under the other in portrait*/
-	bool wide=screen_w>screen_h;float extra=wide ? 44 : 84;
-	u->list_top=STATUS+142+extra;u->list_bottom=screen_h-BOTTOM;
-	rect(bg,0,u->list_top,screen_w,u->list_bottom-u->list_top,0,shade_col(u->list_top),shade_col(u->list_bottom));
-	rect(top,0,y0,screen_w,u->list_top-y0,0,shade_col(y0),shade_col(u->list_top));
-	rect(top,0,u->list_bottom,screen_w,screen_h-u->list_bottom,0,shade_col(u->list_bottom),shade_col(screen_h));
-	float gw=(screen_w-24)/(float)NTOGGLES,tw=gw-12<88 ? gw-12 : 88;
-	for(int i=0;i<NTOGGLES;i++){
-		struct toggle *t=&toggles[i];float x=12+gw*i+(gw-tw)/2,y=STATUS+14;float a=t->na ? .42f : 1;
-		if(t->on){rect(top,x,y,tw,60,10,rgb(theme_accent,a),rgb(theme_accent2,a));}
-		else{rect(top,x,y,tw,60,10,rgb(0x484848,a),rgb(0x1f1f1f,a));}
-		icon(u,top,x+tw/2,y+30,t->icon,32,white(a));
-		text(u,top,F_TEXT,x+tw/2,y+82,t->name,14,white(.75f*a),1);
-		item(u,L_SHADE,A_TOGGLE,i,x-4,y-4,tw+8,96);
-	}
+	bool wide=ui_w>ui_h;float extra=wide ? 44 : 84;
+	u->list_top=STATUS+158+extra;u->list_bottom=ui_h-BOTTOM;
+	tiles_build(u,&u->layers[L_TILES],top);
 	for(int k=0;k<=LEVEL_VOLUME;k++){
-		float sw=wide ? (screen_w-24)/2.f : screen_w-24;
-		slider(u,top,k,12+(wide ? k*sw : 0),STATUS+108+(wide ? 0 : k*40),sw);
+		float x,y,w;slider_box(k,&x,&y,&w);
+		if(u->gesture!=G_SLIDER){u->shade_levels[k]=level_get(k);}
+		item(u,L_SHADE,A_SLIDER,k,x+32,y,w-32,40);
 	}
-	text(u,top,F_TEXT,16,STATUS+130+extra,"Notifications",15,white(.65f),0);
+	text(u,top,F_TEXT,16,STATUS+146+extra,"Notifications",15,white(.65f),0);
 	float ny=u->list_top;
 	struct{uint32_t icon;const char *title;char sub[96];bool show;}notes[3]={
 		{I_USB,"USB connected","Shell on ttyGS0",st.usb},
@@ -156,17 +153,17 @@ void shade_build(struct ui *u){
 
 	for(int i=0;i<3;i++){
 		if(!notes[i].show){continue;}
-		note_row(u,list,12,ny,screen_w-24,notes[i].icon,-1,notes[i].title,notes[i].sub,1);
-		rect(list,12,ny+68,screen_w-24,1,0,white(.12f),white(.12f));
+		note_row(u,list,12,ny,ui_w-24,notes[i].icon,-1,notes[i].title,notes[i].sub,1);
+		rect(list,12,ny+68,ui_w-24,1,0,white(.12f),white(.12f));
 		ny+=70;
 	}
 	/* posted notes under the system ones, swiped sideways they go away */
 	const struct note *posted;int nposted=notify_list(&posted);
 	for(int i=0;i<nposted;i++){
 		if(posted[i].id==u->swipe_id){u->swipe_y=ny;}
-		else{note_row(u,list,12,ny,screen_w-24,I_NOTE,note_slot(u,&posted[i]),posted[i].title,posted[i].body,1);}
-		rect(list,12,ny+68,screen_w-24,1,0,white(.12f),white(.12f));
-		item(u,L_NOTES,A_NOTE,i,12,ny,screen_w-24,68);
+		else{note_row(u,list,12,ny,ui_w-24,I_NOTE,note_slot(u,&posted[i]),posted[i].title,posted[i].body,1);}
+		rect(list,12,ny+68,ui_w-24,1,0,white(.12f),white(.12f));
+		item(u,L_NOTES,A_NOTE,i,12,ny,ui_w-24,68);
 		ny+=70;
 	}
 	u->notes_scroll.max=fmaxf(0,ny-u->list_bottom);
@@ -174,12 +171,12 @@ void shade_build(struct ui *u){
 	/* toast: the newest posted note, slides out from under the status bar */
 	const struct note *t=toast_note(u);
 	if(t){
-		rect(toast,8,STATUS+6,screen_w-16,TOAST_H,12,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
-		note_row(u,toast,8,STATUS+3,screen_w-16,I_NOTE,note_slot(u,t),t->title,t->body,1);
+		rect(toast,8,STATUS+6,ui_w-16,TOAST_H,12,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+		note_row(u,toast,8,STATUS+3,ui_w-16,I_NOTE,note_slot(u,t),t->title,t->body,1);
 	}
 
-	rect(top,screen_w/2.f-36,screen_h-14,72,6,3,white(.5f),white(.5f));
-	item(u,L_SHADE,A_CLOSE,0,screen_w/2.f-80,screen_h-BOTTOM,160,BOTTOM);
+	rect(top,ui_w/2.f-36,ui_h-14,72,6,3,white(.5f),white(.5f));
+	item(u,L_SHADE,A_CLOSE,0,ui_w/2.f-80,ui_h-BOTTOM,160,BOTTOM);
 }
 
 void ui_notes_changed(struct server *s,uint32_t new_id){
@@ -226,8 +223,8 @@ static void sync_sound_toggle(int mode){
 }
 
 static void osd_panel(struct ui *u,float *x,float *y,float *w,float *h){
-	*w=fminf(screen_w-16,540);*h=VOL_H+u->osd_more.x*(VOL_ROWS-1)*VOL_ROW;
-	*x=(screen_w-*w)/2;*y=STATUS+6-(1-u->osd.x)*(STATUS+12+*h);
+	*w=fminf(ui_w-16,540);*h=VOL_H+u->osd_more.x*(VOL_ROWS-1)*VOL_ROW;
+	*x=(ui_w-*w)/2;*y=STATUS+6-(1-u->osd.x)*(STATUS+12+*h);
 }
 
 static void osd_track(struct ui *u,int i,float *tx,float *tw,float *cy){
@@ -360,8 +357,8 @@ void jack_osd_draw(struct ui *u,struct layer *dyn){
 	if(u->jack_osd.x<=.01f){return;}
 	static const char *const msg="Headphones connected";
 	float tw=text(u,dyn,F_TEXT,0,-100,msg,18,white(0),0);
-	float w=fminf(screen_w-16,56+tw+24),h=JACK_OSD_H;
-	float x=(screen_w-w)/2,y=STATUS+6-(1-u->jack_osd.x)*(STATUS+12+h);
+	float w=fminf(ui_w-16,56+tw+24),h=JACK_OSD_H;
+	float x=(ui_w-w)/2,y=STATUS+6-(1-u->jack_osd.x)*(STATUS+12+h);
 	rect(dyn,x,y,w,h,h/2.f,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
 	icon(u,dyn,x+30,y+h/2.f,I_HEADSET,26,white(1));
 	text(u,dyn,F_TEXT,x+54,y+h/2.f+6,msg,18,white(.95f),0);
@@ -374,7 +371,7 @@ static const char *const symbols[]={"€","£","¥","$","&","^","|","~","`","[",
 
 static void symbols_panel(struct ui *u,float *x,float *y,float *w,float *h){
 	*w=SYM_COLS*SYM_CELL+16;*h=(NSYMBOLS+SYM_COLS-1)/SYM_COLS*SYM_CELL+16;
-	*x=(screen_w-*w)/2;*y=screen_h-*h-12+(1-u->sym.x)*(*h+24);
+	*x=(ui_w-*w)/2;*y=ui_h-*h-12+(1-u->sym.x)*(*h+24);
 }
 
 void ui_symbols(struct server *s){
@@ -450,6 +447,10 @@ void swipe_start(struct ui *u,uint32_t id){
 void swipe_away(struct ui *u,float dir){u->swipe_out=true;spring_to(&u->swipe,dir>0 ? 1.2f : -1.2f);}
 
 void shade_step(struct ui *u,float dt){
+	for(int k=0;k<=LEVEL_VOLUME;k++){
+		if(u->slider_pending[k]>=0){level_preview(k,u->slider_pending[k]);u->slider_pending[k]=-1;u->slider_unsaved[k]=true;}
+		if(u->slider_unsaved[k] && u->gesture!=G_SLIDER){level_set(k,u->shade_levels[k]);u->slider_unsaved[k]=false;}
+	}
 	if(u->swipe_id && u->gesture!=G_NOTE){
 		spring_step(&u->swipe,dt,u->swipe_out ? 500 : 400);
 		/* out of sight: closed for real; back home: drawn by the shade layer again */
@@ -464,7 +465,7 @@ void shade_draw_swipe(struct ui *u,struct layer *dyn){
 		while(i<count && n[i].id!=u->swipe_id){i++;}
 		/* closed by its app meanwhile */
 		if(i==count){u->swipe_id=0;u->dirty=true;}
-		else{note_row(u,dyn,12+u->swipe.x*screen_w,u->swipe_y-(1-u->shade.x)*screen_h-u->notes_scroll.x,screen_w-24,I_NOTE,note_slot(u,&n[i]),n[i].title,n[i].body,clampf(1-fabsf(u->swipe.x),0,1));}
+		else{note_row(u,dyn,12+u->swipe.x*ui_w,u->swipe_y-(1-u->shade.x)*ui_h-u->notes_scroll.x,ui_w-24,I_NOTE,note_slot(u,&n[i]),n[i].title,n[i].body,clampf(1-fabsf(u->swipe.x),0,1));}
 	}
 }
 
@@ -521,7 +522,7 @@ void shade_init(struct server *s){
 	s->ui->toast_hide=wl_event_loop_add_timer(s->loop,toast_timeout,s);
 	s->ui->osd_hide=wl_event_loop_add_timer(s->loop,osd_timeout,s);
 	s->ui->jack_hide=wl_event_loop_add_timer(s->loop,jack_osd_timeout,s);
-	s->ui->osd_drag=-1;
+	s->ui->osd_drag=-1;s->ui->slider_pending[0]=s->ui->slider_pending[1]=-1;
 	s->ui->torch_off=wl_event_loop_add_timer(s->loop,torch_timeout,s);
 	toggles[T_TORCH].na=access(TORCH_LED,W_OK)!=0;
 	sync_sound_toggle(sound_mode());

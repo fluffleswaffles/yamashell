@@ -2,6 +2,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include "yamashell.h"
 #include "level.h"
@@ -28,6 +29,8 @@ pid_t sound_play(int kind){
 	if(!player && !tone){return 0;}
 	pid_t pid=fork();
 	if(!pid){
+		/* the decoder keeps up with modem-pcm (-10) while a ringing modem is busy */
+		setpriority(PRIO_PROCESS,0,-10);
 		setsid();sigset_t mask;sigemptyset(&mask);sigprocmask(SIG_SETMASK,&mask,NULL);
 		if(tone){execl("/usr/bin/modem-tone","modem-tone",kind==SOUND_NOTIFICATION ? "notification" : "ring",(char *)NULL);_exit(127);}
 		const char *file=kind==SOUND_NOTIFICATION ? "/usr/share/yamashell/sounds/notif-ponderous.ogg" : "/usr/share/yamashell/sounds/ringtone-alarm-synth.ogg";

@@ -74,6 +74,26 @@ static void sticky_apply(struct server *s){
 	ui_language(s);
 }
 
+/* PIN entry */
+void input_numeric(struct server *s,bool on){
+	static int saved=-1;
+	if(!s->keymap){return;}
+	if(on && saved<0){saved=s->sticky_fn;s->sticky_fn=2;sticky_apply(s);}
+	else if(!on && saved>=0){s->sticky_fn=saved;saved=-1;sticky_apply(s);}
+}
+
+/* what the fuck */
+int input_fn_utf8(struct server *s,uint32_t key,char *out,size_t n){
+	xkb_mod_index_t lv3=xkb_keymap_mod_get_index(s->keymap,"Mod5");
+	if(!s->keymap || lv3==XKB_MOD_INVALID){return 0;}
+	struct xkb_state *st=xkb_state_new(s->keymap);
+	if(!st){return 0;}
+	xkb_state_update_mask(st,0,0,1u<<lv3,0,0,xkb_state_serialize_layout(s->keys,XKB_STATE_LAYOUT_EFFECTIVE));
+	int len=xkb_state_key_get_utf8(st,key+8,out,n);
+	xkb_state_unref(st);
+	return len;
+}
+
 static bool modifier(uint32_t key){
 	return key==KEY_LEFTSHIFT || key==KEY_RIGHTSHIFT || key==KEY_LEFTCTRL || key==KEY_RIGHTCTRL || key==KEY_LEFTALT || key==KEY_RIGHTALT || key==KEY_LEFTMETA || key==KEY_RIGHTMETA;
 }

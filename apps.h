@@ -5,7 +5,8 @@
 #include <stdbool.h>
 #include <sys/types.h>
 /* an installed app; icon = size x size premultiplied RGBA or NULL */
-struct app{char *name, *exec, *icon_name;unsigned char *icon;bool terminal;pid_t pid;};
+/* id: the .desktop file name without .desktop */
+struct app{char *id, *name, *exec, *icon_name;unsigned char *icon;bool terminal;pid_t pid;};
 int apps_load(struct app **list, int icon_size);
 void apps_free(struct app *list, int n);
 /* an icon by name (icon theme, pixmaps) or path, size x size premultiplied RGBA or NULL */

@@ -18,34 +18,40 @@
 struct status read_status(void){
 	struct status st={.pct=-1,.signal=-1,.charge_mode=-1};
 	char buf[32]={0},path[300];
-	FILE *f=fopen("/sys/class/power_supply/battery/capacity","r");
-	if(f){if(fscanf(f,"%d",&st.pct)!=1){st.pct=-1;}fclose(f);}
-	f=fopen("/sys/class/power_supply/battery/status","r");
-	if(f){if(!fgets(buf,sizeof(buf),f)){buf[0]=0;}fclose(f);}
-	st.charging=!strncmp(buf,"Charging",8);
-	int on=0;f=fopen("/sys/class/power_supply/usb/online","r");
-	if(f){if(fscanf(f,"%d",&on)!=1){on=0;}fclose(f);}
-	st.charger=on;
-	/* the usb shell is up once the host configured the gadget, power alone may be a wall charger.
-	 * the udc may not notice the unplug, the charger always does */
-	DIR *d=opendir("/sys/class/udc");struct dirent *e;
-	while(d && (e=readdir(d))){
-		if(e->d_name[0]=='.'){continue;}
-		snprintf(path,sizeof(path),"/sys/class/udc/%s/state",e->d_name);
-		f=fopen(path,"r");
-		if(f){if(fgets(buf,sizeof(buf),f) && !strncmp(buf,"configured",10)){st.usb=st.charger;}fclose(f);}
-	}
-	if(d){closedir(d);}
-	f=fopen("/run/rapuyama-charge/state","r");
+	bool from_charge=false;
+	int usb_budget=0;
+	FILE *f=fopen("/run/rapuyama-charge/state","r");
 	if(f){
 		char state_buf[256];struct charge_state charge;struct timespec now;
-		st.charging=false;st.pct=-1;st.charge_mode=CHARGE_ERROR;
+		st.charge_mode=CHARGE_ERROR;from_charge=true;
 		if(!clock_gettime(CLOCK_MONOTONIC,&now) && fgets(state_buf,sizeof(state_buf),f) &&
 		   charge_state_parse(state_buf,(int64_t)now.tv_sec*1000+now.tv_nsec/1000000,&charge)){
 			st.pct=charge.pct;st.charger=charge.source!=0;st.charge_mode=charge.mode;st.net_ma=charge.net_ma;
-			st.charging=charge.mode==CHARGE_CHARGING;st.usb=st.usb && charge.usb_budget_ua>0;
+			st.charging=charge.mode==CHARGE_CHARGING;usb_budget=charge.usb_budget_ua;
 		}
 		fclose(f);
+	}
+	if(!from_charge){
+		f=fopen("/sys/class/power_supply/battery/capacity","r");
+		if(f){if(fscanf(f,"%d",&st.pct)!=1){st.pct=-1;}fclose(f);}
+		f=fopen("/sys/class/power_supply/battery/status","r");
+		if(f){if(!fgets(buf,sizeof(buf),f)){buf[0]=0;}fclose(f);}
+		st.charging=!strncmp(buf,"Charging",8);
+		int on=0;f=fopen("/sys/class/power_supply/usb/online","r");
+		if(f){if(fscanf(f,"%d",&on)!=1){on=0;}fclose(f);}
+		st.charger=on;
+	}
+	/* the usb shell is up once the host configured the gadget, power alone may be a wall charger.
+	 * the udc may not notice the unplug, the charger always does */
+	if(st.charger && (!from_charge || usb_budget>0)){
+		DIR *d=opendir("/sys/class/udc");struct dirent *e;
+		while(d && (e=readdir(d))){
+			if(e->d_name[0]=='.'){continue;}
+			snprintf(path,sizeof(path),"/sys/class/udc/%s/state",e->d_name);
+			f=fopen(path,"r");
+			if(f){if(fgets(buf,sizeof(buf),f) && !strncmp(buf,"configured",10)){st.usb=true;}fclose(f);}
+		}
+		if(d){closedir(d);}
 	}
 	st.card=access("/dev/mmcblk0",F_OK)==0;
 	f=fopen("/run/rapuyama-modem/signal","r");
@@ -64,7 +70,12 @@ struct status read_status(void){
 
 static void refresh_status(struct server *s){
 	struct ui *u=s->ui;struct status st=read_status();
-	if(memcmp(&st,&u->st,sizeof(st))){u->st=st;u->dirty=true;schedule_repaint(s,true);}
+	if(memcmp(&st,&u->st,sizeof(st))){
+		u->st=st;
+		if(u->shade.x>.001f || u->locked){u->dirty=true;}
+		else{u->status_dirty=true;}
+		schedule_repaint(s,true);
+	}
 }
 
 /* a fallback in case an event got lost */
@@ -126,7 +137,7 @@ static int udc_event(int ep,uint32_t mask,void *data){
 
 void status_bar(struct ui *u,const char *hm){
 	struct layer *bar=&u->layers[L_STATUS];struct status st=u->st;char buf[16];
-	rect(bar,0,0,screen_w,STATUS,0,(struct col){0,0,0,.7f},(struct col){0,0,0,.7f});
+	rect(bar,0,0,ui_w,STATUS,0,(struct col){0,0,0,.7f},(struct col){0,0,0,.7f});
 	if(st.usb){icon(u,bar,20,STATUS/2.f,I_USB,20,white(.9f));}
 	const struct note *waiting;int nwaiting=notify_list(&waiting),shown[4],nshown=0;
 	for(int i=0;i<nwaiting && nshown<4;i++){
@@ -136,7 +147,7 @@ void status_bar(struct ui *u,const char *hm){
 		note_icon(u,bar,(st.usb ? 48 : 20)+nshown*28,STATUS/2.f,k,I_NOTE,20,1);
 		shown[nshown++]=k;
 	}
-	float rx=screen_w-12-text(u,bar,F_TEXT,screen_w-12,21,hm,17,white(1),2)-12;
+	float rx=ui_w-12-text(u,bar,F_TEXT,ui_w-12,21,hm,17,white(1),2)-12;
 	for(int i=0;i<4;i++){
 		float h=4+i*3;struct col c=white(st.signal>=0 && st.signal>i*25 ? .95f : .22f);
 		rect(bar,rx-25+i*5,STATUS/2.f+7-h,3,h,0,c,c);

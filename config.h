@@ -15,6 +15,19 @@ void config_set(const char *key,const char *val);
 const char *config_device(void);
 /* aod key */
 bool config_aod(void);
+
+enum{LOCK_NONE,LOCK_PIN,LOCK_PASSWORD};
+int config_lock_kind(void);
+bool config_lock_check(const char *input);
+bool config_lock_set(int kind,const char *input);
+#define PIN_MIN 4
+#define PIN_MAX 5
+
+uint64_t config_hash(const char *const *skip,int nskip);
+
+#define NSCALES 4
+extern const int scales[NSCALES];
+float config_scale(void);
 struct accent{const char *key,*name;uint32_t top,bottom;};
 #define NACCENTS 5
 extern const struct accent accents[NACCENTS];
