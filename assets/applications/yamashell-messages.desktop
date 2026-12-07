@@ -4,3 +4,4 @@ Name=Messages
 Exec=yamashell-messages
 Icon=yamashell-messages
 Categories=Telephony;
+X-GNOME-Gettext-Domain=yamashell

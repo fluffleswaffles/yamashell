@@ -4,3 +4,4 @@ Name=Camera
 Exec=yamashell-camera
 Icon=yamashell-camera
 Categories=Photography;
+X-GNOME-Gettext-Domain=yamashell

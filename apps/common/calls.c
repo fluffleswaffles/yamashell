@@ -8,6 +8,10 @@
 #include <time.h>
 #include <unistd.h>
 #include "calls.h"
+/* names marked for translation, translated where they are shown: the modem tools build this file without i18n */
+#ifndef N_
+#define N_(s) (s)
+#endif
 
 static bool directory(char path[640]){
 	const char *data=getenv("XDG_DATA_HOME"),*home=getenv("HOME");
@@ -47,8 +51,8 @@ int calls_load(struct call_record *calls,int capacity){
 }
 
 const char *call_result(unsigned result){
-	static const char *names[]={"Incoming","Outgoing","In progress","Completed","Missed","Declined","Not connected","Interrupted"};
-	return result<sizeof(names)/sizeof(*names) ? names[result] : "Unknown";
+	static const char *names[]={N_("Incoming"),N_("Outgoing"),N_("In progress"),N_("Completed"),N_("Missed"),N_("Declined"),N_("Not connected"),N_("Interrupted")};
+	return result<sizeof(names)/sizeof(*names) ? names[result] : N_("Unknown");
 }
 
 bool calls_decode(FILE *f,struct call_state *call){

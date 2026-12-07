@@ -4,7 +4,8 @@
 # the E6 Home / Messages / End keys (hold them for the long press: running
 # apps / shade / close the app)
 # notifications go to a bus of its own, the desktop's one already has a notification daemon
-# usage: preview.py [--size 360x640]
+# the apps keep their settings, alarms and contacts in a home of their own, not yours
+# usage: preview.py [--size 360x640] [--app clock] [--home DIR] [--sample]
 import os
 import argparse
 import struct
@@ -25,13 +26,30 @@ PHONE = {'F1': 172, 'F2': 0x1ae, 'F3': 0x1be}
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--size', default='640x480')
-parser.add_argument('--app', choices=('phone', 'messages', 'settings'))
+APPS = sorted(a for a in os.listdir(os.path.join(HERE, 'apps')) if a != 'common' and os.path.exists(os.path.join(HERE, 'apps', a, a + '.c')))
+parser.add_argument('--app', choices=APPS, help='open this app right away')
+parser.add_argument('--home', default=os.path.join(OUT, 'home'), help='where the apps keep their data')
+parser.add_argument('--sample', action='store_true', help='sample contacts, and a vCard to import in Documents')
 options = parser.parse_args()
 size = options.size
 width, height = map(int, size.split('x'))
 
 os.makedirs(OUT, exist_ok=True)
+home = os.path.abspath(options.home)
+for d in ('.config/yamashell', '.local/share/yamashell', 'Documents'):
+	os.makedirs(os.path.join(home, d), exist_ok=True)
+
+def vcard(path, people):
+	with open(path, 'w') as f:
+		for name, number in people:
+			f.write(f'BEGIN:VCARD\nVERSION:3.0\nFN:{name}\nTEL:{number}\nEND:VCARD\n')
+
+if options.sample:
+	vcard(os.path.join(home, '.local/share/yamashell/contacts.vcf'), [('Anna Visser', '+31612345678'), ('Bart de Vries', '+31687654321'), ('Carsten', '+4520304050')])
+	vcard(os.path.join(home, 'Documents/friends.vcf'), [('Eva Jansen', '+31611112222'), ('Tom Bakker', '+31633334444'), ('Anna Visser', '+31612345678')])
 subprocess.run([os.path.join(HERE, 'build.sh'), os.path.join(OUT, 'build'), 'host'], check=True)
+if options.app and not os.path.exists(os.path.join(OUT, 'build', 'yamashell-' + options.app)):
+	parser.error(options.app + ' is not built (build.sh skips it)')
 try:
 	os.unlink(FRAME)
 except FileNotFoundError:
@@ -47,7 +65,11 @@ for _ in range(50):
 	if os.path.exists(os.path.join(OUT, 'bus')):
 		break
 	time.sleep(.1)
+# the menu's apps run by name: the host build comes first on the path
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=BUS, YAMASHELL_SIZE=size, XDG_DATA_DIRS=assets + ':' + data_dirs,
+	PATH=os.path.join(OUT, 'build') + os.pathsep + os.environ.get('PATH', '/usr/bin:/bin'),
+	HOME=home, XDG_CONFIG_HOME=os.path.join(home, '.config'), XDG_DATA_HOME=os.path.join(home, '.local/share'),
+	YAMASHELL_LOCALEDIR=os.path.join(OUT, 'build', 'locale'),
 	YAMASHELL_FONT=os.path.join(assets, 'Ubuntu-Regular.ttf'), YAMASHELL_FONT_LIGHT=os.path.join(assets, 'Ubuntu-Light.ttf'),
 	YAMASHELL_ICONS=os.path.join(assets, 'MaterialIcons-Regular.ttf'), YAMASHELL_WALLPAPER=os.path.join(assets, 'wallpaper.jpg'))
 read_end, write_end = os.pipe()
@@ -134,6 +156,7 @@ root.bind('<KeyRelease>', key_release)
 image = None
 poll()
 print(f'yamashell on {SOCKET}: WAYLAND_DISPLAY={SOCKET} <app> opens an app in it')
+print(f'the apps\' home: {home}')
 print(f'notifications: DBUS_SESSION_BUS_ADDRESS={BUS} notify-send <title> [text]')
 try:
 	root.mainloop()

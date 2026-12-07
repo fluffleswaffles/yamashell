@@ -4,3 +4,4 @@ Name=Clock
 Exec=yamashell-clock
 Icon=yamashell-clock
 Categories=Utility;Clock;
+X-GNOME-Gettext-Domain=yamashell

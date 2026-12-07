@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include "modem.h"
 #include "messages.h"
+#include "i18n.h"
 
 static bool directory(char path[512]){
 	const char *base=getenv("XDG_DATA_HOME"),*home=getenv("HOME");
@@ -176,7 +177,7 @@ static bool sms_deliver(const unsigned char *p,unsigned n,struct sms *m){
 			if(cp>=0xd800 && cp<=0xdfff){cp=0xfffd;}at=put_utf8(m->text,sizeof(m->text),at,cp);
 		}
 	}
-	else{snprintf(m->text,sizeof(m->text),"(a data message, not shown)");}
+	else{snprintf(m->text,sizeof(m->text),_("(a data message, not shown)"));}
 	return true;
 }
 

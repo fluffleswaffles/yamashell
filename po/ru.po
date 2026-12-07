@@ -1,0 +1,2047 @@
+# Russian translation for yamashell
+msgid ""
+msgstr ""
+"Project-Id-Version: yamashell\n"
+"PO-Revision-Date: 2026-12-11\n"
+"Last-Translator: fluffleswaffles <admin@speakingeasy.ru>\n"
+"Language-Team: Russian\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: alarm.c:16
+msgid "Snooze"
+msgstr "Отложить"
+
+#: alarm.c:16 apps/clock/clock.c:258
+msgid "Stop"
+msgstr "Стоп"
+
+#. the clock's tab labels: about 10 characters fit
+#: alarm.c:36 apps/clock/clock.c:276
+msgid "Timer"
+msgstr "Таймер"
+
+#: alarm.c:36 apps/clock/clock.c:119
+msgid "Alarm"
+msgstr "Будильник"
+
+#: alarm.c:152
+msgid "Time's up"
+msgstr "Время вышло"
+
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: call.c:100 apps/phone/phone.c:484 apps/phone/phone.c:486 assets/applications/yamashell-phone.desktop:3
+msgid "Phone"
+msgstr "Телефон"
+
+#: call.c:100
+msgid "Modem unavailable"
+msgstr "Модем недоступен"
+
+#: call.c:100
+msgid "Call status is temporarily unavailable. The modem has not been restarted."
+msgstr "Состояние вызова временно недоступно. Модем не перезапущен."
+
+#: call.c:100
+msgid "The modem runtime stopped. A fresh Linux boot is required."
+msgstr "Среда модема остановлена. Требуется перезагрузка."
+
+#: call.c:100
+msgid "The modem could not be activated."
+msgstr "Не удалось активировать модем."
+
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: call.c:135 apps/messages/messages.c:158 apps/messages/messages.c:160 assets/applications/yamashell-messages.desktop:3
+msgid "Messages"
+msgstr "Сообщения"
+
+#: call.c:135 apps/messages/messages.c:114
+msgid "New message"
+msgstr "Новое сообщение"
+
+#: call.c:198 call.c:321 call.c:325
+msgid "End call"
+msgstr "Завершить вызов"
+
+#: call.c:281
+msgid "Incoming call"
+msgstr "Входящий вызов"
+
+#: call.c:281
+msgid "Ringing"
+msgstr "Звонок"
+
+#: call.c:281
+msgid "Connected"
+msgstr "Соединено"
+
+#: call.c:281
+msgid "Ending call"
+msgstr "Завершение вызова"
+
+#: call.c:281
+msgid "Connecting"
+msgstr "Соединение"
+
+#: call.c:281
+msgid "Calling"
+msgstr "Вызов"
+
+#. short labels under the call buttons, about 8 characters fit
+#: call.c:310
+msgid "Mute"
+msgstr "Без звука"
+
+#. short labels under the call buttons, about 8 characters fit
+#: call.c:310
+msgid "Speaker"
+msgstr "Динамик"
+
+#. short labels under the call buttons, about 8 characters fit
+#: call.c:310
+msgid "Keypad"
+msgstr "Клавиши"
+
+#: call.c:325
+msgid "Answer"
+msgstr "Ответить"
+
+#: call.c:325
+msgid "Decline"
+msgstr "Отклонить"
+
+#: config.c:134
+msgid "Sky blue"
+msgstr "Небесно-голубой"
+
+#: config.c:135
+msgid "Mustard yellow"
+msgstr "Горчичный"
+
+#: config.c:136
+msgid "Emerald green"
+msgstr "Изумрудный"
+
+#: config.c:137
+msgid "Deep purple"
+msgstr "Темно-фиолетовый"
+
+#: config.c:138
+msgid "Crimson pink"
+msgstr "Малиновый"
+
+#: home.c:44
+msgid "Flip clock"
+msgstr "Перекидные часы"
+
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: home.c:44 apps/clock/clock.c:46 apps/clock/clock.c:308 assets/applications/yamashell-clock.desktop:3
+msgid "Clock"
+msgstr "Часы"
+
+#. the home screen's date: weekday, day of the month, month ("Thursday, 10 December")
+#. the short home screen date when the widget is narrow: short weekday, day of the month, short month ("Thu, 10 Dec")
+#. the lock screen's date: weekday, day of the month, month ("Thursday, 10 December")
+#: home.c:287 home.c:289 ui.c:103
+#, c-format
+msgid "%1$s, %2$d %3$s"
+msgstr "%1$s, %2$d %3$s"
+
+#: home.c:377
+msgid "Remove from quick launch"
+msgstr "Убрать из быстрого запуска"
+
+#: home.c:377
+msgid "Remove from home"
+msgstr "Убрать с главного экрана"
+
+#: home.c:378 home.c:431
+msgid "Close app"
+msgstr "Закрыть приложение"
+
+#: home.c:386 home.c:772
+msgid "Widgets"
+msgstr "Виджеты"
+
+#: home.c:387
+msgid "Add page"
+msgstr "Добавить страницу"
+
+#: home.c:388
+msgid "Remove page"
+msgstr "Удалить страницу"
+
+#: home.c:429
+msgid "Add to home"
+msgstr "Добавить на главный экран"
+
+#: home.c:430
+msgid "Add to quick launch"
+msgstr "Добавить в быстрый запуск"
+
+#: home.c:791
+msgid "Tap to add, hold to place it yourself"
+msgstr "Нажмите чтобы добавить, удерживайте для размещения"
+
+#: home.c:805
+msgid "Remove"
+msgstr "Удалить"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Sunday"
+msgstr "Воскресенье"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Monday"
+msgstr "Понедельник"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Tuesday"
+msgstr "Вторник"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Wednesday"
+msgstr "Среда"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Thursday"
+msgstr "Четверг"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Friday"
+msgstr "Пятница"
+
+#. the day on its own, as in "Thursday, 10 December"
+#: i18n.c:69
+msgid "Saturday"
+msgstr "Суббота"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Sun"
+msgstr "Вс"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Mon"
+msgstr "Пн"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Tue"
+msgstr "Вт"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Wed"
+msgstr "Ср"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Thu"
+msgstr "Чт"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Fri"
+msgstr "Пт"
+
+#. a day in an alarm's repeat list: "Mon, Wed, Fri"
+#: i18n.c:71
+msgid "Sat"
+msgstr "Сб"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "January"
+msgstr "января"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "February"
+msgstr "февраля"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "March"
+msgstr "марта"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "April"
+msgstr "апреля"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:78 i18n.c:86
+msgid "May"
+msgstr "мая"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "June"
+msgstr "июня"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:78
+msgid "July"
+msgstr "июля"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:79
+msgid "August"
+msgstr "августа"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:79
+msgid "September"
+msgstr "сентября"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:79
+msgid "October"
+msgstr "октября"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:79
+msgid "November"
+msgstr "ноября"
+
+#. the month as it reads after the day in a date, "10 December" (genitive in many languages)
+#: i18n.c:79
+msgid "December"
+msgstr "декабря"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Jan"
+msgstr "янв"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Feb"
+msgstr "фев"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Mar"
+msgstr "мар"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Apr"
+msgstr "апр"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Jun"
+msgstr "июн"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:86
+msgid "Jul"
+msgstr "июл"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:87
+msgid "Aug"
+msgstr "авг"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:87
+msgid "Sep"
+msgstr "сен"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:87
+msgid "Oct"
+msgstr "окт"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:87
+msgid "Nov"
+msgstr "ноя"
+
+#. the month abbreviated to fit a narrow date, "10 Dec"
+#: i18n.c:87
+msgid "Dec"
+msgstr "дек"
+
+#: lock.c:262
+msgid "Enter PIN"
+msgstr "Введите PIN"
+
+#: lock.c:262
+msgid "Enter password"
+msgstr "Введите пароль"
+
+#: lock.c:264
+msgid "Type it on the keyboard"
+msgstr "Введите на клавиатуре"
+
+#: lock.c:265
+msgid "Swipe down to go back"
+msgstr "Смахните вниз, чтобы вернуться"
+
+#: lock.c:283
+#, c-format
+msgid "Charging, %d%%"
+msgstr "Зарядка, %d%%"
+
+#: lock.c:283
+#, c-format
+msgid "Charged, %d%%"
+msgstr "Заряжено, %d%%"
+
+#: lock.c:284
+msgid "Charging"
+msgstr "Зарядка"
+
+#: lock.c:291
+msgid "Swipe up to unlock"
+msgstr "Смахните вверх, чтобы разблокировать"
+
+#: lock.c:330
+#, c-format
+msgid "Too many tries, wait %u s"
+msgstr "Слишком много попыток, подождите %u с"
+
+#: lock.c:331
+msgid "Wrong PIN, try again"
+msgstr "Неверный PIN, попробуйте снова"
+
+#: lock.c:331
+msgid "Wrong password, try again"
+msgstr "Неверный пароль, попробуйте снова"
+
+#: notify.c:100
+msgid "Notification"
+msgstr "Уведомление"
+
+#: powermenu.c:23
+msgid "Slide to power off"
+msgstr "Сдвиньте, чтобы выключить"
+
+#: powermenu.c:23
+msgid "Powering off"
+msgstr "Выключение"
+
+#: powermenu.c:24
+msgid "Slide to restart"
+msgstr "Сдвиньте, чтобы перезагрузить"
+
+#: powermenu.c:24
+msgid "Restarting"
+msgstr "Перезагрузка"
+
+#: powermenu.c:165 apps/clock/clock.c:98 apps/clock/clock.c:223 apps/messages/messages.c:60 apps/phone/phone.c:87 apps/phone/phone.c:237 apps/phone/phone.c:312 apps/settings/settings.c:297 apps/settings/settings.c:356
+msgid "Cancel"
+msgstr "Отмена"
+
+#: shade.c:137 shade.c:190 apps/settings/settings.c:39 apps/settings/settings.c:74
+msgid "Notifications"
+msgstr "Уведомления"
+
+#: shade.c:140
+msgid "USB connected"
+msgstr "USB подключен"
+
+#: shade.c:140
+msgid "Shell on ttyGS0"
+msgstr "Shell на ttyGS0"
+
+#: shade.c:141 apps/settings/settings.c:41 apps/settings/sysinfo.c:133 apps/settings/sysinfo.c:142
+msgid "Battery"
+msgstr "Батарея"
+
+#: shade.c:141
+msgid "Charging control unavailable"
+msgstr "Управление зарядкой недоступно"
+
+#: shade.c:190 apps/settings/settings.c:74
+msgid "Media"
+msgstr "Медиа"
+
+#: shade.c:190 apps/settings/settings.c:74
+msgid "Ringtone"
+msgstr "Рингтон"
+
+#. the clock's tab labels: about 10 characters fit
+#: shade.c:190 apps/clock/clock.c:274 apps/settings/settings.c:74
+msgid "Alarms"
+msgstr "Будильники"
+
+#. the shade's sound shortcut tile: about 8 characters fit
+#: shade.c:211
+msgid "DND"
+msgstr "Не бесп."
+
+#. the shade's sound shortcut tile: about 8 characters fit
+#. the shade's shortcut tile labels: about 8 characters fit
+#: shade.c:211 tiles.c:19
+msgid "Silent"
+msgstr "Без звука"
+
+#. the shade's sound shortcut tile: about 8 characters fit
+#: shade.c:211
+msgid "Sound"
+msgstr "Звук"
+
+#: shade.c:349
+msgid "Headphones connected"
+msgstr "Наушники подключены"
+
+#: tasks.c:82
+msgid "Window"
+msgstr "Окно"
+
+#: tasks.c:137
+msgid "No running apps"
+msgstr "Нет запущенных приложений"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:19
+msgid "WLAN"
+msgstr "WLAN"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:19 apps/settings/settings.c:37
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#. camera tool labels, about 10 characters fit
+#: tiles.c:19 apps/camera/camera.c:283
+msgid "Torch"
+msgstr "Фонарик"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:20 apps/settings/settings.c:475
+msgid "Mobile data"
+msgstr "Сеть"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:20 apps/settings/settings.c:511
+msgid "Vibration"
+msgstr "Вибрация"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:20
+msgid "Always-on"
+msgstr "Always-on"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#: tiles.c:21
+msgid "Lock"
+msgstr "Блок"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: tiles.c:21 apps/camera/camera.c:323 assets/applications/yamashell-camera.desktop:3
+msgid "Camera"
+msgstr "Камера"
+
+#. the shade's shortcut tile labels: about 8 characters fit
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: tiles.c:21 apps/settings/settings.c:545 apps/settings/settings.c:551 assets/applications/yamashell-settings.desktop:3
+msgid "Settings"
+msgstr "Настройки"
+
+#: tiles.c:72 tiles.c:281
+msgid "Done"
+msgstr "Готово"
+
+#: tiles.c:82 apps/phone/phone.c:312
+msgid "Edit"
+msgstr "Изменить"
+
+#: tiles.c:280
+msgid "Edit shortcuts"
+msgstr "Изменить ярлыки"
+
+#: tiles.c:282
+msgid "In the shade · tap to remove, hold to move"
+msgstr "В шторке · нажмите чтобы убрать, удерживайте, чтобы переместить"
+
+#: tiles.c:285
+msgid "More shortcuts · tap to add"
+msgstr "Еще ярлыки · нажмите, чтобы добавить"
+
+#: ui.c:118
+msgid "Type to search apps"
+msgstr "Введите для поиска приложений"
+
+#: ui.c:127
+msgid "No apps installed"
+msgstr "Приложения не установлены"
+
+#. %s is what was typed in the app menu's search field
+#: ui.c:129
+#, c-format
+msgid "No apps match “%.40s”"
+msgstr "Нет приложений по запросу „%.40s“"
+
+#: apps/camera/camera.c:57
+msgid "The camera is busy. If it stays so, restart the phone."
+msgstr "Камера занята. Если ошибка не проходит, перезагрузите телефон."
+
+#: apps/camera/camera.c:58
+msgid "The camera did not answer."
+msgstr "Камера не ответила."
+
+#: apps/camera/camera.c:65
+msgid "No thread for the camera."
+msgstr "Нет потока для камеры."
+
+#: apps/camera/camera.c:97
+msgid "The camera refused the zoom"
+msgstr "Камера отклонила масштабирование"
+
+#: apps/camera/camera.c:105 apps/camera/camera.c:118
+#, c-format
+msgid "The camera did not stop (%s). Restart the phone if it stays so."
+msgstr "Камера не остановилась (%s). Если ошибка не проходит, перезагрузите телефон."
+
+#: apps/camera/camera.c:134
+msgid "No JPEG in what the camera sent"
+msgstr "В данных камеры нет JPEG"
+
+#: apps/camera/camera.c:135
+#, c-format
+msgid "The photo failed: %s"
+msgstr "Не удалось сделать фото: %s"
+
+#: apps/camera/camera.c:142
+#, c-format
+msgid "No place to save photos (%s)"
+msgstr "Негде сохранить фото (%s)"
+
+#: apps/camera/camera.c:144
+msgid "Taking a photo"
+msgstr "Съемка фото"
+
+#: apps/camera/camera.c:145 apps/camera/camera.c:160 apps/camera/camera.c:196
+#, c-format
+msgid "Saved %s"
+msgstr "Сохранено: %s"
+
+#: apps/camera/camera.c:150
+#, c-format
+msgid "Night shot %s, hold still"
+msgstr "Ночной снимок %s, не двигайтесь"
+
+#: apps/camera/camera.c:157
+msgid "Merging the night shots"
+msgstr "Объединение ночных снимков"
+
+#: apps/camera/camera.c:158
+#, c-format
+msgid "Saved, %s shots merged"
+msgstr "Сохранено, объединено снимков: %s"
+
+#: apps/camera/camera.c:159
+msgid "Merging failed; saved the first shot"
+msgstr "Объединение не удалось, сохранен первый снимок"
+
+#: apps/camera/camera.c:182 apps/camera/camera.c:183
+#, c-format
+msgid "No place to save videos (%s)"
+msgstr "Негде сохранить видео (%s)"
+
+#: apps/camera/camera.c:185
+#, c-format
+msgid "Recording failed: %s"
+msgstr "Запись не удалась: %s"
+
+#: apps/camera/camera.c:192
+#, c-format
+msgid "The video is incomplete: %1$s, %2$u byte lost"
+msgid_plural "The video is incomplete: %1$s, %2$u bytes lost"
+msgstr[0] "Видео неполное: %1$s, потерян %2$u байт"
+msgstr[1] "Видео неполное: %1$s, потеряно %2$u байта"
+msgstr[2] "Видео неполное: %1$s, потеряно %2$u байт"
+
+#: apps/camera/camera.c:194
+msgid "Nothing was recorded"
+msgstr "Ничего не записано"
+
+#: apps/camera/camera.c:195
+#, c-format
+msgid "The video is incomplete: %s"
+msgstr "Видео неполное: %s"
+
+#: apps/camera/camera.c:203
+msgid "Stopping"
+msgstr "Остановка"
+
+#: apps/camera/camera.c:213
+msgid "Recording"
+msgstr "Запись"
+
+#: apps/camera/camera.c:214
+msgid "No thread for the video"
+msgstr "Нет потока для видео"
+
+#: apps/camera/camera.c:217
+msgid "No thread for the photo"
+msgstr "Нет потока для фото"
+
+#: apps/camera/camera.c:230
+msgid "Night: four shots, merged"
+msgstr "Ночь: четыре снимка объединяются"
+
+#: apps/camera/camera.c:230
+msgid "Night off"
+msgstr "Ночь выкл."
+
+#: apps/camera/camera.c:246
+msgid "Starting the video camera"
+msgstr "Запуск видеокамеры"
+
+#: apps/camera/camera.c:246
+msgid "Starting the camera"
+msgstr "Запуск камеры"
+
+#: apps/camera/camera.c:246
+msgid "Starting the front camera"
+msgstr "Запуск фронтальной камеры"
+
+#: apps/camera/camera.c:248
+msgid "No camera"
+msgstr "Нет камеры"
+
+#. camera tool labels, about 10 characters fit
+#: apps/camera/camera.c:276
+msgid "Switch camera"
+msgstr "Сменить камеру"
+
+#. camera tool labels, about 10 characters fit
+#: apps/camera/camera.c:278
+msgid "Night"
+msgstr "Ночь"
+
+#. camera tool labels, about 10 characters fit
+#: apps/camera/camera.c:281
+msgid "Flash"
+msgstr "Вспышка"
+
+#. camera tool labels, about 10 characters fit
+#: apps/camera/camera.c:285
+msgid "Video"
+msgstr "Видео"
+
+#: apps/camera/camera.c:296
+#, c-format
+msgid "Recording %s"
+msgstr "Запись %s"
+
+#: apps/camera/camera.c:319
+msgid "Another app has the camera."
+msgstr "Камера занята другим приложением."
+
+#: apps/camera/camera.c:319
+msgid "The camera driver (vc-camera) is not loaded."
+msgstr "Драйвер камеры (vc-camera) не загружен."
+
+#: apps/clock/clock.c:46 apps/messages/messages.c:53 apps/phone/phone.c:66 apps/phone/phone.c:82 apps/phone/phone.c:193 apps/phone/phone.c:223 apps/phone/phone.c:244 apps/phone/phone.c:250 apps/phone/phone.c:300
+msgid "OK"
+msgstr "ОК"
+
+#: apps/clock/clock.c:50
+msgid "Could not save the alarms."
+msgstr "Не удалось сохранить будильники."
+
+#: apps/clock/clock.c:65
+msgid "The clock is not set: alarms wait for it"
+msgstr "Время не установлено"
+
+#: apps/clock/clock.c:66
+msgid "No alarms on"
+msgstr "Нет включенных будильников"
+
+#: apps/clock/clock.c:66
+msgid "No alarms yet"
+msgstr "Будильников пока нет"
+
+#: apps/clock/clock.c:68
+#, c-format
+msgid "Next alarm in %ld min"
+msgstr "Следующий будильник через %ld мин"
+
+#. h = hours, min = minutes
+#: apps/clock/clock.c:70
+#, c-format
+msgid "Next alarm in %1$ld h %2$ld min"
+msgstr "Следующий будильник через %1$ld ч %2$ld мин"
+
+#. d = days, h = hours
+#: apps/clock/clock.c:72
+#, c-format
+msgid "Next alarm in %1$ld d %2$ld h"
+msgstr "Следующий будильник через %1$ld д %2$ld ч"
+
+#: apps/clock/clock.c:98 apps/clock/clock.c:123 apps/phone/phone.c:87 apps/phone/phone.c:98
+msgid "Delete"
+msgstr "Удалить"
+
+#: apps/clock/clock.c:99
+msgid "Delete alarm?"
+msgstr "Удалить будильник?"
+
+#: apps/clock/clock.c:99
+msgid "This alarm will not ring again."
+msgstr "Этот будильник больше не зазвонит."
+
+#: apps/clock/clock.c:106 apps/phone/phone.c:97
+msgid "Save"
+msgstr "Сохранить"
+
+#: apps/clock/clock.c:111
+msgid "Repeat"
+msgstr "Повтор"
+
+#. the alarm editor's seven day buttons, Monday first, separated by spaces; one letter each if possible
+#: apps/clock/clock.c:116
+msgid "M T W T F S S"
+msgstr "П В С Ч П С В"
+
+#: apps/clock/clock.c:119
+msgid "Label"
+msgstr "Название"
+
+#: apps/clock/clock.c:132
+msgid "New alarm"
+msgstr "Новый будильник"
+
+#: apps/clock/clock.c:132
+msgid "Edit alarm"
+msgstr "Изменить будильник"
+
+#: apps/clock/clock.c:158 apps/phone/phone.c:341
+#, c-format
+msgid "%1$s · %2$s"
+msgstr "%1$s · %2$s"
+
+#: apps/clock/clock.c:165
+msgid "Add alarm"
+msgstr "Добавить будильник"
+
+#. the unit after the timer's wheels: hours, minutes, seconds
+#: apps/clock/clock.c:200
+msgid "h"
+msgstr "ч"
+
+#. the unit after the timer's wheels: hours, minutes, seconds
+#: apps/clock/clock.c:200
+msgid "m"
+msgstr "м"
+
+#. the unit after the timer's wheels: hours, minutes, seconds
+#: apps/clock/clock.c:200
+msgid "s"
+msgstr "с"
+
+#: apps/clock/clock.c:205
+#, c-format
+msgid "%d min"
+msgstr "%d мин"
+
+#: apps/clock/clock.c:210 apps/clock/clock.c:258
+msgid "Start"
+msgstr "Старт"
+
+#: apps/clock/clock.c:217
+msgid "Paused"
+msgstr "Пауза"
+
+#: apps/clock/clock.c:219
+#, c-format
+msgid "Ends at %s"
+msgstr "Закончится в %s"
+
+#: apps/clock/clock.c:224
+msgid "Resume"
+msgstr "Продолжить"
+
+#: apps/clock/clock.c:224
+msgid "Pause"
+msgstr "Пауза"
+
+#: apps/clock/clock.c:225
+msgid "1 min"
+msgstr "1 мин"
+
+#: apps/clock/clock.c:255
+msgid "Lap"
+msgstr "Круг"
+
+#: apps/clock/clock.c:255
+msgid "Reset"
+msgstr "Сброс"
+
+#: apps/clock/clock.c:266
+#, c-format
+msgid "Lap %d"
+msgstr "Круг %d"
+
+#. the clock's tab labels: about 10 characters fit
+#: apps/clock/clock.c:278
+msgid "Stopwatch"
+msgstr "Секундомер"
+
+#: apps/common/alarms.c:76
+msgid "Once"
+msgstr "Единожды"
+
+#: apps/common/alarms.c:77
+msgid "Every day"
+msgstr "Каждый день"
+
+#: apps/common/alarms.c:78
+msgid "Mon–Fri"
+msgstr "Пн–Пт"
+
+#: apps/common/alarms.c:79
+msgid "Weekends"
+msgstr "Выходные"
+
+#: apps/common/calls.c:51
+msgid "Incoming"
+msgstr "Входящий"
+
+#: apps/common/calls.c:51
+msgid "Outgoing"
+msgstr "Исходящий"
+
+#: apps/common/calls.c:51
+msgid "In progress"
+msgstr "Идет"
+
+#: apps/common/calls.c:51
+msgid "Completed"
+msgstr "Завершен"
+
+#: apps/common/calls.c:51
+msgid "Missed"
+msgstr "Пропущен"
+
+#: apps/common/calls.c:51
+msgid "Declined"
+msgstr "Отклонен"
+
+#: apps/common/calls.c:51 apps/settings/sysinfo.c:146
+msgid "Not connected"
+msgstr "Не подключено"
+
+#: apps/common/calls.c:51
+msgid "Interrupted"
+msgstr "Прерван"
+
+#: apps/common/calls.c:52 apps/settings/settings.c:407 apps/settings/sysinfo.c:75 apps/settings/sysinfo.c:90 apps/settings/sysinfo.c:180
+msgid "Unknown"
+msgstr "Неизвестно"
+
+#: apps/common/contacts.c:95
+msgid "Unknown caller"
+msgstr "Неизвестный абонент"
+
+#: apps/common/keyboard.c:39
+msgid "Space"
+msgstr "Пробел"
+
+#: apps/common/messages.c:180
+msgid "(a data message, not shown)"
+msgstr "(сообщение с данными)"
+
+#: apps/common/modal.c:137
+msgid "Digits"
+msgstr "Цифры"
+
+#: apps/common/modal.c:137
+msgid "Type here"
+msgstr "Введите здесь"
+
+#: apps/common/modem.c:67 apps/common/modem.c:68
+msgid "Enter a phone number"
+msgstr "Введите номер телефона"
+
+#: apps/common/modem.c:69
+msgid "Enter a message first"
+msgstr "Сначала введите сообщение"
+
+#: apps/common/modem.c:77
+msgid "Could not create the command pipe"
+msgstr "Не удалось создать канал команд"
+
+#: apps/common/modem.c:79
+msgid "Could not configure the command pipe"
+msgstr "Не удалось настроить канал команд"
+
+#: apps/common/modem.c:82
+msgid "Could not start the command"
+msgstr "Не удалось запустить команду"
+
+#: apps/common/modem.c:100 apps/phone/phone.c:415
+msgid "Calling..."
+msgstr "Вызов..."
+
+#: apps/common/modem.c:100
+msgid "Submitting message..."
+msgstr "Отправка сообщения..."
+
+#: apps/common/modem.c:100
+msgid "Checking the modem..."
+msgstr "Проверка модема..."
+
+#: apps/common/modem.c:106
+msgid "Delivered: confirmed by the network"
+msgstr "Доставлено: подтверждено сетью"
+
+#: apps/common/modem.c:110
+msgid "Accepted by SMSC; waiting for delivery"
+msgstr "Принято SMSC, ожидание доставки"
+
+#: apps/common/modem.c:112
+msgid "The SMSC refused the message"
+msgstr "SMSC отклонил сообщение"
+
+#: apps/common/modem.c:113
+msgid "Speech audio configured"
+msgstr "Звук для речи настроен"
+
+#: apps/common/modem.c:114
+msgid "Modem ready; no calls listed"
+msgstr "Модем готов, вызовов нет"
+
+#: apps/common/modem.c:135
+#, c-format
+msgid "Not sent (modem error %d)"
+msgstr "Не отправлено (ошибка модема %d)"
+
+#: apps/common/modem.c:136
+msgid "Delivery unconfirmed; SMSC accepted the message"
+msgstr "Доставка не подтверждена, SMSC принял сообщение"
+
+#: apps/common/modem.c:136
+msgid "Send unconfirmed; no automatic retry"
+msgstr "Отправка не подтверждена"
+
+#: apps/common/modem.c:138
+msgid "Modem unavailable or call failed"
+msgstr "Модем недоступен или вызов не удался"
+
+#: apps/common/modem.c:139
+msgid "Call ended"
+msgstr "Вызов завершен"
+
+#: apps/common/modem.c:147
+msgid "Ending the call..."
+msgstr "Завершение вызова..."
+
+#: apps/common/picker.c:68
+msgid "Parent folder"
+msgstr "Родительская папка"
+
+#: apps/common/picker.c:70
+msgid "Could not open this folder"
+msgstr "Не удалось открыть эту папку"
+
+#: apps/common/picker.c:70
+msgid "No files here"
+msgstr "Нет файлов"
+
+#: apps/common/ryui.c:668
+msgid "Not available"
+msgstr "Недоступно"
+
+#: apps/messages/messages.c:55
+msgid "No reply"
+msgstr "Без ответа"
+
+#: apps/messages/messages.c:55
+msgid "This sender is a name, not a number; it cannot receive replies."
+msgstr "Отправитель имя, а не номер."
+
+#: apps/messages/messages.c:56 apps/phone/phone.c:67 apps/phone/phone.c:94 apps/phone/phone.c:300
+msgid "Phone number"
+msgstr "Номер телефона"
+
+#: apps/messages/messages.c:56 apps/phone/phone.c:67
+msgid "Use an international number starting with +."
+msgstr "Используйте международный номер, начинающийся с +."
+
+#: apps/messages/messages.c:60 apps/messages/messages.c:107
+msgid "Send"
+msgstr "Отправить"
+
+#: apps/messages/messages.c:61
+#, c-format
+msgid ""
+"Send to %s?\n"
+"Long messages use multiple SMS parts. Network charges may apply."
+msgstr ""
+"Отправить %s?\n"
+"Длинные сообщения занимают несколько SMS. Оператор может взымать плату."
+
+#: apps/messages/messages.c:62
+msgid "Send message?"
+msgstr "Отправить сообщение?"
+
+#: apps/messages/messages.c:75
+msgid "No contacts yet"
+msgstr "Контактов пока нет"
+
+#: apps/messages/messages.c:81
+msgid "Choose recipient"
+msgstr "Выберите получателя"
+
+#: apps/messages/messages.c:89
+msgid "To: + Phone number"
+msgstr "Кому: + номер телефона"
+
+#: apps/messages/messages.c:98
+msgid "Received"
+msgstr "Получено"
+
+#: apps/messages/messages.c:98 apps/messages/messages.c:107
+msgid "Sending"
+msgstr "Отправка"
+
+#: apps/messages/messages.c:98
+msgid "Delivered"
+msgstr "Доставлено"
+
+#: apps/messages/messages.c:99
+msgid "Not delivered"
+msgstr "Не доставлено"
+
+#: apps/messages/messages.c:99
+msgid "Sent"
+msgstr "Отправлено"
+
+#: apps/messages/messages.c:99
+msgid "Unconfirmed"
+msgstr "Не подтверждено"
+
+#: apps/messages/messages.c:104
+msgid "Message"
+msgstr "Сообщение"
+
+#: apps/messages/messages.c:131
+msgid "No conversations yet"
+msgstr "Переписок пока нет"
+
+#: apps/phone/phone.c:60 apps/phone/phone.c:394
+msgid "New contact"
+msgstr "Новый контакт"
+
+#: apps/phone/phone.c:60
+msgid "Edit contact"
+msgstr "Изменить контакт"
+
+#. the phone's tab labels: about 10 characters fit
+#: apps/phone/phone.c:69 apps/phone/phone.c:73 apps/phone/phone.c:82 apps/phone/phone.c:435
+msgid "Contacts"
+msgstr "Контакты"
+
+#: apps/phone/phone.c:69
+msgid "The contact list is full."
+msgstr "Список контактов заполнен."
+
+#: apps/phone/phone.c:73
+msgid "Could not save the contact."
+msgstr "Не удалось сохранить контакт."
+
+#: apps/phone/phone.c:82
+msgid "Could not delete the contact."
+msgstr "Не удалось удалить контакт."
+
+#: apps/phone/phone.c:88
+msgid "Delete contact?"
+msgstr "Удалить контакт?"
+
+#: apps/phone/phone.c:88
+msgid "This removes the contact from the phone, not from the SIM."
+msgstr "Контакт будет удален с телефона."
+
+#: apps/phone/phone.c:93
+msgid "Name"
+msgstr "Имя"
+
+#: apps/phone/phone.c:93
+msgid "Contact name"
+msgstr "Имя контакта"
+
+#: apps/phone/phone.c:94
+msgid "+ Phone number"
+msgstr "+ номер телефона"
+
+#: apps/phone/phone.c:174 apps/phone/phone.c:293
+#, c-format
+msgid "Sending %s..."
+msgstr "Отправка %s..."
+
+#: apps/phone/phone.c:189
+msgid "End"
+msgstr "Завершить"
+
+#: apps/phone/phone.c:189 apps/phone/phone.c:408
+msgid "Reply"
+msgstr "Ответить"
+
+#: apps/phone/phone.c:190 apps/phone/phone.c:195
+msgid "Service message"
+msgstr "Сервисное сообщение"
+
+#: apps/phone/phone.c:195
+msgid "Service code failed"
+msgstr "Сервисный код не сработал"
+
+#: apps/phone/phone.c:228
+msgid "The contact list is full. No changes were saved."
+msgstr "Список контактов заполнен. Изменения не сохранены."
+
+#: apps/phone/phone.c:231
+msgid "Could not save contacts. The existing file was not replaced."
+msgstr "Не удалось сохранить контакты. Существующий файл не заменен."
+
+#: apps/phone/phone.c:232
+#, c-format
+msgid "Imported %d contact"
+msgid_plural "Imported %d contacts"
+msgstr[0] "Импортирован %d контакт"
+msgstr[1] "Импортировано %d контакта"
+msgstr[2] "Импортировано %d контактов"
+
+#: apps/phone/phone.c:237
+msgid "Import"
+msgstr "Импорт"
+
+#: apps/phone/phone.c:238
+#, c-format
+msgid "Import %d SIM contact? Existing contacts are kept and duplicate numbers are skipped."
+msgid_plural "Import %d SIM contacts? Existing contacts are kept and duplicate numbers are skipped."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: apps/phone/phone.c:239
+#, c-format
+msgid "Import %d phone number? Existing contacts are kept and duplicate numbers are skipped."
+msgid_plural "Import %d phone numbers? Existing contacts are kept and duplicate numbers are skipped."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: apps/phone/phone.c:245 apps/phone/phone.c:246 apps/phone/phone.c:322
+msgid "Import vCard"
+msgstr "Импорт vCard"
+
+#: apps/phone/phone.c:245
+msgid "No readable vCard contacts were found."
+msgstr "Читаемых контактов vCard не найдено."
+
+#: apps/phone/phone.c:261 apps/phone/phone.c:262
+msgid "SIM contacts"
+msgstr "Контакты SIM"
+
+#: apps/phone/phone.c:261
+msgid "The SIM has no contacts."
+msgstr "На SIM нет контактов."
+
+#: apps/phone/phone.c:300
+msgid "Use 3 to 20 digits, or an international number starting with +."
+msgstr "Введите от 3 до 20 цифр или международный номер, начинающийся с +."
+
+#: apps/phone/phone.c:312
+msgid "Call"
+msgstr "Позвонить"
+
+#. a call's date and time: day, short month, time ("10 Dec 12:34")
+#: apps/phone/phone.c:340
+#, c-format
+msgid "%1$d %2$s %3$s"
+msgstr "%1$d %2$s %3$s"
+
+#: apps/phone/phone.c:344
+#, c-format
+msgid "%1$s · %2$s · %3$llu:%4$02llu"
+msgstr "%1$s · %2$s · %3$llu:%4$02llu"
+
+#: apps/phone/phone.c:351
+msgid "No recent calls"
+msgstr "Нет недавних вызовов"
+
+#: apps/phone/phone.c:384
+msgid "Search contacts"
+msgstr "Поиск контактов"
+
+#: apps/phone/phone.c:391
+msgid "No contacts found"
+msgstr "Контакты не найдены"
+
+#: apps/phone/phone.c:396
+msgid "Import from SIM"
+msgstr "Импорт с SIM"
+
+#: apps/phone/phone.c:396
+msgid "Reading the SIM..."
+msgstr "Чтение SIM..."
+
+#: apps/phone/phone.c:396
+msgid "The SIM's phonebook"
+msgstr "Телефонная книга SIM"
+
+#: apps/phone/phone.c:399
+msgid "Import vCard file"
+msgstr "Импорт файла vCard"
+
+#: apps/phone/phone.c:399
+msgid "A .vcf file on the phone"
+msgstr "Файл .vcf на телефоне"
+
+#: apps/phone/phone.c:401
+#, c-format
+msgid "%d contact"
+msgid_plural "%d contacts"
+msgstr[0] "%d контакт"
+msgstr[1] "%d контакта"
+msgstr[2] "%d контактов"
+
+#: apps/phone/phone.c:408
+msgid "+ Number"
+msgstr "+ номер"
+
+#: apps/phone/phone.c:415
+msgid "On hold"
+msgstr "На удержании"
+
+#: apps/phone/phone.c:415
+msgid "Keys send tones"
+msgstr "Клавиши посылают тоны"
+
+#: apps/phone/phone.c:415
+msgid "Call unavailable"
+msgstr "Вызов недоступен"
+
+#. the phone's tab labels: about 10 characters fit
+#: apps/phone/phone.c:433
+msgid "Recent"
+msgstr "Недавние"
+
+#. the phone's tab labels: about 10 characters fit
+#: apps/phone/phone.c:437
+msgid "Dial"
+msgstr "Набор"
+
+#: apps/settings/devmenu.c:86 apps/settings/sysinfo.c:134
+msgid "Not found"
+msgstr "Не найдено"
+
+#: apps/settings/devmenu.c:141
+msgid "Accelerometer"
+msgstr "Акселерометр"
+
+#: apps/settings/devmenu.c:154 apps/settings/devmenu.c:162
+msgid "Proximity"
+msgstr "Близость"
+
+#: apps/settings/devmenu.c:159
+msgid "Near"
+msgstr "Близко"
+
+#: apps/settings/devmenu.c:159
+msgid "Far"
+msgstr "Далеко"
+
+#: apps/settings/devmenu.c:170 apps/settings/devmenu.c:172
+msgid "Light"
+msgstr "Свет"
+
+#: apps/settings/devmenu.c:175
+msgid "Magnetometer"
+msgstr "Магнитометр"
+
+#: apps/settings/devmenu.c:180
+#, c-format
+msgid "|B| %.0f µT, not calibrated"
+msgstr "|B| %.0f мкТл, не откалибровано"
+
+#: apps/settings/devmenu.c:184
+msgid "Overloaded"
+msgstr "Перегрузка"
+
+#: apps/settings/devmenu.c:185
+msgid "Too strong a field, a magnet nearby?"
+msgstr "Слишком сильное поле, рядом магнит?"
+
+#: apps/settings/settings.c:37
+msgid "Connections"
+msgstr "Связь"
+
+#: apps/settings/settings.c:37
+msgid "Wi-Fi, Bluetooth, SIM"
+msgstr "Wi-Fi, Bluetooth, SIM"
+
+#: apps/settings/settings.c:37
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: apps/settings/settings.c:37 apps/settings/settings.c:482 apps/settings/settings.c:517
+msgid "SIM"
+msgstr "SIM"
+
+#: apps/settings/settings.c:38
+msgid "Sounds and vibration"
+msgstr "Звуки и вибрация"
+
+#: apps/settings/settings.c:38
+msgid "Volumes, vibration"
+msgstr "Громкость, вибрация"
+
+#: apps/settings/settings.c:39
+msgid "App notifications"
+msgstr "Уведомления приложений"
+
+#: apps/settings/settings.c:40
+msgid "Display"
+msgstr "Экран"
+
+#: apps/settings/settings.c:40
+msgid "Brightness, screen timeout, size"
+msgstr "Яркость, тайм-аут экрана, размер"
+
+#: apps/settings/settings.c:41
+msgid "Level, charger, current"
+msgstr "Уровень, зарядка, ток"
+
+#: apps/settings/settings.c:42
+msgid "Style"
+msgstr "Оформление"
+
+#: apps/settings/settings.c:42
+msgid "Wallpapers, color accent"
+msgstr "Обои, цветовой акцент"
+
+#: apps/settings/settings.c:43 apps/settings/settings.c:285 apps/settings/settings.c:290
+msgid "Language"
+msgstr "Язык"
+
+#: apps/settings/settings.c:43
+msgid "Keyboard, system language"
+msgstr "Клавиатура, язык системы"
+
+#: apps/settings/settings.c:44
+msgid "Lock screen"
+msgstr "Экран блокировки"
+
+#: apps/settings/settings.c:44
+msgid "Screen lock, always-on display"
+msgstr "Блокировка, всегда включенный экран"
+
+#: apps/settings/settings.c:45
+msgid "Security"
+msgstr "Безопасность"
+
+#: apps/settings/settings.c:45
+msgid "Passwords, encryption"
+msgstr "Пароли, шифрование"
+
+#: apps/settings/settings.c:46
+msgid "Apps"
+msgstr "Приложения"
+
+#: apps/settings/settings.c:46
+msgid "Installed apps"
+msgstr "Установленные приложения"
+
+#: apps/settings/settings.c:47
+msgid "About phone"
+msgstr "О телефоне"
+
+#: apps/settings/settings.c:47
+msgid "Model, Linux version"
+msgstr "Модель, версия Linux"
+
+#: apps/settings/settings.c:52
+msgid "Russian"
+msgstr "Русский"
+
+#: apps/settings/settings.c:52
+msgid "Cyrillic and Latin"
+msgstr "Кириллица и латиница"
+
+#: apps/settings/settings.c:52
+msgid "English"
+msgstr "Английский"
+
+#: apps/settings/settings.c:52
+msgid "International"
+msgstr "Международный"
+
+#: apps/settings/settings.c:52
+msgid "Finnish / Swedish"
+msgstr "Финский / шведский"
+
+#: apps/settings/settings.c:52
+msgid "Latin with Ö Ä Å"
+msgstr "Латиница с Ö Ä Å"
+
+#: apps/settings/settings.c:54
+msgid "Sym"
+msgstr "Sym"
+
+#: apps/settings/settings.c:54
+msgid "Shift + Sym"
+msgstr "Shift + Sym"
+
+#: apps/settings/settings.c:67
+msgid "Contacts key"
+msgstr "Клавиша контактов"
+
+#: apps/settings/settings.c:67
+msgid "Nothing"
+msgstr "Ничего"
+
+#: apps/settings/settings.c:67
+msgid "Messages key"
+msgstr "Клавиша сообщений"
+
+#: apps/settings/settings.c:67
+msgid "App menu"
+msgstr "Меню приложений"
+
+#: apps/settings/settings.c:68
+msgid "Dim the screen after"
+msgstr "Приглушать экран через"
+
+#: apps/settings/settings.c:69
+msgid "Turn the screen off after"
+msgstr "Выключать экран через"
+
+#: apps/settings/settings.c:70
+msgid "Display size"
+msgstr "Размер экрана"
+
+#: apps/settings/settings.c:74
+msgid "Brightness"
+msgstr "Яркость"
+
+#: apps/settings/settings.c:74
+msgid "Vibration strength"
+msgstr "Сила вибрации"
+
+#: apps/settings/settings.c:115
+msgid "Never"
+msgstr "Никогда"
+
+#: apps/settings/settings.c:116
+#, c-format
+msgid "%d second"
+msgid_plural "%d seconds"
+msgstr[0] "%d секунда"
+msgstr[1] "%d секунды"
+msgstr[2] "%d секунд"
+
+#: apps/settings/settings.c:117
+#, c-format
+msgid "%d minute"
+msgid_plural "%d minutes"
+msgstr[0] "%d минута"
+msgstr[1] "%d минуты"
+msgstr[2] "%d минут"
+
+#: apps/settings/settings.c:121
+msgid "Small"
+msgstr "Мелкий"
+
+#: apps/settings/settings.c:121
+msgid "Default"
+msgstr "Обычный"
+
+#: apps/settings/settings.c:121
+msgid "Large"
+msgstr "Крупный"
+
+#: apps/settings/settings.c:121
+msgid "Larger"
+msgstr "Большой"
+
+#: apps/settings/settings.c:124
+#, c-format
+msgid "%1$s, %2$d %%"
+msgstr "%1$s, %2$d %%"
+
+#: apps/settings/settings.c:227 apps/settings/settings.c:288
+msgid "Wallpapers"
+msgstr "Обои"
+
+#: apps/settings/settings.c:236
+msgid "Used across the shell and apps"
+msgstr "Используется в оболочке и приложениях"
+
+#: apps/settings/settings.c:242 apps/settings/settings.c:288
+msgid "Color accent"
+msgstr "Цветовой акцент"
+
+#: apps/settings/settings.c:263
+msgid "Keyboard version"
+msgstr "Версия клавиатуры"
+
+#: apps/settings/settings.c:265
+msgid "Switch language with"
+msgstr "Переключать язык"
+
+#: apps/settings/settings.c:270
+msgid "This keyboard has one language"
+msgstr "В этой клавиатуре один язык"
+
+#: apps/settings/settings.c:271
+msgid "Shift and Fn"
+msgstr "Shift и Fn"
+
+#: apps/settings/settings.c:272
+msgid "Sticky Shift and Fn"
+msgstr "Фиксируемые Shift и Fn"
+
+#: apps/settings/settings.c:272
+msgid "Tap once for one key, twice to lock"
+msgstr "Нажмите раз для одной клавиши, дважды для фиксации"
+
+#: apps/settings/settings.c:273
+msgid "One-touch keys"
+msgstr "Клавиши в одно касание"
+
+#: apps/settings/settings.c:275
+msgid "Holding a key keeps its own action"
+msgstr "При удержании клавиша выполняет свое действие"
+
+#: apps/settings/settings.c:277 apps/settings/settings.c:290
+msgid "Keyboard"
+msgstr "Клавиатура"
+
+#: apps/settings/settings.c:281 apps/settings/settings.c:290
+msgid "System language"
+msgstr "Язык системы"
+
+#: apps/settings/settings.c:283
+msgid "Only English is available for now"
+msgstr "Пока доступен только английский"
+
+#: apps/settings/settings.c:288
+msgid "Home screen picture"
+msgstr "Картинка главного экрана"
+
+#: apps/settings/settings.c:288
+msgid "Shell and app colors"
+msgstr "Цвета оболочки и приложений"
+
+#: apps/settings/settings.c:290
+msgid "Layouts and one-touch keys"
+msgstr "Раскладки и клавиши в одно касание"
+
+#: apps/settings/settings.c:297
+msgid "Next"
+msgstr "Далее"
+
+#: apps/settings/settings.c:305
+msgid "Current PIN"
+msgstr "Текущий PIN"
+
+#: apps/settings/settings.c:305
+msgid "Current password"
+msgstr "Текущий пароль"
+
+#: apps/settings/settings.c:305
+msgid "Enter it to change the screen lock."
+msgstr "Введите PIN, чтобы изменить настройки."
+
+#: apps/settings/settings.c:306
+msgid "New PIN"
+msgstr "Новый PIN"
+
+#: apps/settings/settings.c:306
+msgid "New password"
+msgstr "Новый пароль"
+
+#: apps/settings/settings.c:306
+msgid "4 or 5 digits."
+msgstr "4 или 5 цифр."
+
+#: apps/settings/settings.c:306
+msgid "At least 4 characters."
+msgstr "Не менее 4 символов."
+
+#: apps/settings/settings.c:307
+msgid "Repeat the PIN"
+msgstr "Повторите PIN"
+
+#: apps/settings/settings.c:307
+msgid "Repeat the password"
+msgstr "Повторите пароль"
+
+#: apps/settings/settings.c:307
+msgid "Once more, to be sure."
+msgstr "Еще раз, на всякий."
+
+#. the screen lock choices: no lock, a PIN, a password
+#: apps/settings/settings.c:318
+msgid "None"
+msgstr "Нет"
+
+#. the screen lock choices: no lock, a PIN, a password
+#: apps/settings/settings.c:318 apps/settings/settings.c:350
+msgid "PIN"
+msgstr "PIN"
+
+#. the screen lock choices: no lock, a PIN, a password
+#: apps/settings/settings.c:318 apps/settings/settings.c:350
+msgid "Password"
+msgstr "Пароль"
+
+#: apps/settings/settings.c:319 apps/settings/settings.c:378
+msgid "Screen lock"
+msgstr "Блокировка экрана"
+
+#: apps/settings/settings.c:319
+msgid "How the phone unlocks after the lock screen"
+msgstr "Как телефон разблокируется после экрана блокировки"
+
+#: apps/settings/settings.c:327
+msgid "Wrong PIN"
+msgstr "Неверный PIN"
+
+#: apps/settings/settings.c:327
+msgid "Wrong password"
+msgstr "Неверный пароль"
+
+#: apps/settings/settings.c:332
+msgid "Use 4 or 5 digits"
+msgstr "Используйте 4 или 5 цифр"
+
+#: apps/settings/settings.c:333
+msgid "Use at least 4 characters"
+msgstr "Используйте не менее 4 символов"
+
+#: apps/settings/settings.c:337
+msgid "They don't match, start again"
+msgstr "PIN не совпадают, начните заново"
+
+#: apps/settings/settings.c:339
+msgid "Could not save it"
+msgstr "Не удалось сохранить"
+
+#: apps/settings/settings.c:350
+msgid "None, swipe to unlock"
+msgstr "Нет, смахните для разблокировки"
+
+#: apps/settings/settings.c:356
+msgid "Turn on"
+msgstr "Включить"
+
+#: apps/settings/settings.c:358 apps/settings/settings.c:376
+msgid "Always-on display"
+msgstr "Always-on display"
+
+#: apps/settings/settings.c:358
+msgid "The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off."
+msgstr "У E6 ЖК-экран: подсветка остается включенной, чтобы показывать часы, поэтому при выключенном экране батарея разряжается гораздо быстрее."
+
+#: apps/settings/settings.c:376
+msgid "The clock on a dark screen when it is off"
+msgstr "Часы на темном экране, когда он выключен"
+
+#: apps/settings/settings.c:377
+msgid "The E6's LCD keeps its backlight on for it"
+msgstr "ЖК-экран E6 оставляет подсветку включенной"
+
+#: apps/settings/settings.c:380
+msgid "Touch keypad"
+msgstr "Сенсорная клавиатура"
+
+#: apps/settings/settings.c:380
+msgid "Digits on the screen under the lock screen"
+msgstr "Цифры на экране под экраном блокировки"
+
+#: apps/settings/settings.c:381
+msgid "Unlock without OK"
+msgstr "Разблокировка без подтверждения"
+
+#: apps/settings/settings.c:381
+msgid "As soon as the last digit is in"
+msgstr "Как только введена последняя цифра"
+
+#: apps/settings/settings.c:393
+msgid "Program file"
+msgstr "Файл программы"
+
+#: apps/settings/settings.c:395
+msgid "Open"
+msgstr "Открыть"
+
+#: apps/settings/settings.c:396
+msgid "Uninstall"
+msgstr "Удалить"
+
+#: apps/settings/settings.c:397
+msgid "Storage"
+msgstr "Хранилище"
+
+#: apps/settings/settings.c:398
+msgid "Command"
+msgstr "Команда"
+
+#: apps/settings/settings.c:409
+msgid "App info"
+msgstr "О приложении"
+
+#: apps/settings/settings.c:418 apps/settings/settings.c:437
+msgid "Developer menu"
+msgstr "Меню разработчика"
+
+#: apps/settings/settings.c:437
+msgid "Live sensor readings"
+msgstr "Показания датчиков"
+
+#. %s is the network or connection name the modem reports
+#: apps/settings/settings.c:449
+#, c-format
+msgid "Connected, %s"
+msgstr "Подключено, %s"
+
+#: apps/settings/settings.c:450
+msgid "Connecting..."
+msgstr "Подключение..."
+
+#: apps/settings/settings.c:451
+msgid "Waiting for the network..."
+msgstr "Ожидание сети..."
+
+#: apps/settings/settings.c:452
+#, c-format
+msgid "No connection, retrying in %s s"
+msgstr "Нет соединения, повтор через %s с"
+
+#: apps/settings/settings.c:453 apps/settings/settings.c:464
+msgid "Stopped after an error"
+msgstr "Остановлено после ошибки"
+
+#: apps/settings/settings.c:454
+msgid "Internet over the cellular network"
+msgstr "Интернет через сотовую сеть"
+
+#: apps/settings/settings.c:463
+msgid "Not started: DSP not ready, restart the phone"
+msgstr "Не запущено: DSP не готов, перезагрузите телефон"
+
+#: apps/settings/settings.c:465
+msgid "Enable the modem when the phone starts"
+msgstr "Включать модем при запуске телефона"
+
+#: apps/settings/settings.c:474
+msgid "Modem on startup"
+msgstr "Модем при запуске"
+
+#: apps/settings/settings.c:476
+msgid "Access point"
+msgstr "Точка доступа"
+
+#: apps/settings/settings.c:476
+msgid "Automatic, from the operator list"
+msgstr "Автоматически, из списка операторов"
+
+#: apps/settings/settings.c:499
+#, c-format
+msgid "%d app"
+msgid_plural "%d apps"
+msgstr[0] "%d приложение"
+msgstr[1] "%d приложения"
+msgstr[2] "%d приложений"
+
+#: apps/settings/settings.c:511
+msgid "Calls and notifications"
+msgstr "Вызовы и уведомления"
+
+#: apps/settings/settings.c:512
+msgid "Touch vibration"
+msgstr "Вибрация при касании"
+
+#: apps/settings/settings.c:512
+msgid "Clicks and textures as you touch and drag"
+msgstr "Щелчки и отклик при касании и перетаскивании"
+
+#: apps/settings/settings.c:517
+msgid "Modem and startup"
+msgstr "Модем и запуск"
+
+#: apps/settings/settings.c:518
+msgid "Not available yet"
+msgstr "Пока недоступно"
+
+#: apps/settings/settings.c:520
+msgid "Nothing here yet"
+msgstr "Здесь пока пусто"
+
+#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
+#: apps/settings/sysinfo.c:51
+#, c-format
+msgid "%.1f GB"
+msgstr ""
+
+#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
+#: apps/settings/sysinfo.c:53
+#, c-format
+msgid "%.1f MB"
+msgstr ""
+
+#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
+#: apps/settings/sysinfo.c:55
+#, c-format
+msgid "%lld KB"
+msgstr ""
+
+#: apps/settings/sysinfo.c:60
+msgid "Unknown device"
+msgstr "Неизвестное устройство"
+
+#: apps/settings/sysinfo.c:65
+msgid "Unknown version"
+msgstr "Неизвестная версия"
+
+#. the processor row in About phone: its name, then how many cores it has
+#: apps/settings/sysinfo.c:79
+#, c-format
+msgid "%1$s, %2$ld core"
+msgid_plural "%1$s, %2$ld cores"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: apps/settings/sysinfo.c:88
+#, c-format
+msgid "%s (DRM)"
+msgstr "%s (DRM)"
+
+#: apps/settings/sysinfo.c:96
+#, c-format
+msgid "%1$s of %2$s used"
+msgstr "Использовано %1$s из %2$s"
+
+#: apps/settings/sysinfo.c:112
+msgid "System storage"
+msgstr "Системное хранилище"
+
+#: apps/settings/sysinfo.c:140
+msgid "charging control unavailable"
+msgstr "управление зарядкой недоступно"
+
+#: apps/settings/sysinfo.c:140
+msgid "full"
+msgstr "полный"
+
+#: apps/settings/sysinfo.c:140
+msgid "charging"
+msgstr "зарядка"
+
+#: apps/settings/sysinfo.c:141
+msgid "charger connected"
+msgstr "зарядное устройство подключено"
+
+#: apps/settings/sysinfo.c:141
+msgid "on battery"
+msgstr "от батареи"
+
+#: apps/settings/sysinfo.c:143
+#, c-format
+msgid "%1$d%%, %2$s"
+msgstr "%1$d%%, %2$s"
+
+#: apps/settings/sysinfo.c:145
+msgid "Charger"
+msgstr "Зарядное устройство"
+
+#: apps/settings/sysinfo.c:146
+msgid "Wall charger"
+msgstr "Сетевое зарядное устройство"
+
+#: apps/settings/sysinfo.c:146
+msgid "Computer, over USB"
+msgstr "Компьютер, по USB"
+
+#: apps/settings/sysinfo.c:148
+msgid "Current"
+msgstr "Ток"
+
+#: apps/settings/sysinfo.c:149
+#, c-format
+msgid "Charging at %d mA"
+msgstr "Зарядка током %d мА"
+
+#: apps/settings/sysinfo.c:150
+#, c-format
+msgid "Drawing %d mA"
+msgstr "Потребление %d мА"
+
+#: apps/settings/sysinfo.c:153
+msgid "Voltage"
+msgstr "Напряжение"
+
+#: apps/settings/sysinfo.c:154
+msgid "Temperature"
+msgstr "Температура"
+
+#: apps/settings/sysinfo.c:155
+msgid "Capacity"
+msgstr "Емкость"
+
+#: apps/settings/sysinfo.c:155
+#, c-format
+msgid "%1$lld of %2$d mAh"
+msgstr "%1$lld из %2$d мА·ч"
+
+#: apps/settings/sysinfo.c:161
+msgid "Processor"
+msgstr "Процессор"
+
+#: apps/settings/sysinfo.c:162
+msgid "Graphics"
+msgstr "Графика"
+
+#: apps/settings/sysinfo.c:165
+msgid "Memory"
+msgstr "Память"
+
+#: apps/settings/sysinfo.c:170
+msgid "Compressed swap (zram)"
+msgstr "zram"
+
+#. the compressed swap is not in use
+#: apps/settings/sysinfo.c:173
+msgid "Off"
+msgstr "Выкл."
+
+#: apps/settings/sysinfo.c:178
+msgid "Linux kernel"
+msgstr "Ядро Linux"
+
+#: apps/settings/sysinfo.c:179
+msgid "Userspace"
+msgstr "Userspace"
+
+#~ msgid "Import %1$d %2$s? Existing contacts are kept and duplicate numbers are skipped."
+#~ msgstr "Импортировать %1$d %2$s? Существующие контакты сохранятся, повторные номера будут пропущены."
+
+#~ msgid "phone numbers"
+#~ msgstr "телефонных номеров"
+
+#~ msgid ", %ld cores"
+#~ msgstr ", %ld ядер"

@@ -10,6 +10,7 @@
 #include <sys/prctl.h>
 #include <unistd.h>
 #include "modem.h"
+#include "i18n.h"
 
 bool modem_number(const char *s){
 	unsigned n=0;
@@ -63,9 +64,9 @@ static void status(struct modem_job *j,const char *s){snprintf(j->status,sizeof(
 
 bool modem_job_start(struct modem_job *j,enum modem_action action,const char *number,const char *body){
 	if(j->running){return false;}
-	if(action==MODEM_CALL && !modem_dial_number(number)){status(j,"Enter a phone number");return false;}
-	if(action==MODEM_SMS && !modem_sms_number(number)){status(j,"Enter a phone number");return false;}
-	if(action==MODEM_SMS && (!body || !*body)){status(j,"Enter a message first");return false;}
+	if(action==MODEM_CALL && !modem_dial_number(number)){status(j,_("Enter a phone number"));return false;}
+	if(action==MODEM_SMS && !modem_sms_number(number)){status(j,_("Enter a phone number"));return false;}
+	if(action==MODEM_SMS && (!body || !*body)){status(j,_("Enter a message first"));return false;}
 	const char *name=action==MODEM_CALL ? "modem-call" : action==MODEM_SMS ? "modem-sms" : "modem-status";
 	char path[512];const char *directory="/usr/bin";
 #ifdef YAMASHELL_HOST
@@ -73,12 +74,12 @@ bool modem_job_start(struct modem_job *j,enum modem_action action,const char *nu
 #endif
 	if(snprintf(path,sizeof(path),"%s/%s",directory,name)>=(int)sizeof(path)){return false;}
 	int pipefd[2];
-	if(pipe2(pipefd,O_CLOEXEC)){status(j,"Could not create the command pipe");return false;}
+	if(pipe2(pipefd,O_CLOEXEC)){status(j,_("Could not create the command pipe"));return false;}
 	if(fcntl(pipefd[0],F_SETFL,O_NONBLOCK)<0){
-		close(pipefd[0]);close(pipefd[1]);status(j,"Could not configure the command pipe");return false;
+		close(pipefd[0]);close(pipefd[1]);status(j,_("Could not configure the command pipe"));return false;
 	}
 	pid_t parent=getpid(),pid=fork();
-	if(pid<0){close(pipefd[0]);close(pipefd[1]);status(j,"Could not start the command");return false;}
+	if(pid<0){close(pipefd[0]);close(pipefd[1]);status(j,_("Could not start the command"));return false;}
 	if(!pid){
 		if(setsid()<0){_exit(126);}
 		signal(SIGPIPE,SIG_IGN);signal(SIGINT,SIG_DFL);signal(SIGTERM,SIG_DFL);
@@ -96,21 +97,21 @@ bool modem_job_start(struct modem_job *j,enum modem_action action,const char *nu
 	}
 	close(pipefd[1]);
 	*j=(struct modem_job){.pid=pid,.fd=pipefd[0],.action=action,.running=true};sms_type=0;
-	status(j,action==MODEM_CALL ? "Calling..." : action==MODEM_SMS ? "Submitting message..." : "Checking the modem...");
+	status(j,action==MODEM_CALL ? _("Calling...") : action==MODEM_SMS ? _("Submitting message...") : _("Checking the modem..."));
 	return true;
 }
 
 static void line(struct modem_job *j){
 	j->line[j->used]=0;
-	if(strstr(j->line,"DELIVERED: matching recipient and message reference")){j->delivered=true;status(j,"Delivered: confirmed by the network");}
+	if(strstr(j->line,"DELIVERED: matching recipient and message reference")){j->delivered=true;status(j,_("Delivered: confirmed by the network"));}
 	else if(strstr(j->line,"SMSC accepted")){
 		const char *r=strstr(j->line,"reference ");unsigned ref;
 		if(r && sscanf(r+10,"%u",&ref)==1 && ref<256 && j->refs<sizeof(j->ref)){j->ref[j->refs++]=ref;}
-		j->accepted=true;status(j,"Accepted by SMSC; waiting for delivery");
+		j->accepted=true;status(j,_("Accepted by SMSC; waiting for delivery"));
 	}
-	else if(strstr(j->line,"SMS submit failed")){j->failed=true;status(j,"The SMSC refused the message");}
-	else if(strstr(j->line,"speech output policy accepted")){status(j,"Speech audio configured");}
-	else if(j->action==MODEM_STATUS && strstr(j->line,"42 0e f0 01 08 04 02 01")){status(j,"Modem ready; no calls listed");}
+	else if(strstr(j->line,"SMS submit failed")){j->failed=true;status(j,_("The SMSC refused the message"));}
+	else if(strstr(j->line,"speech output policy accepted")){status(j,_("Speech audio configured"));}
+	else if(j->action==MODEM_STATUS && strstr(j->line,"42 0e f0 01 08 04 02 01")){status(j,_("Modem ready; no calls listed"));}
 	j->used=0;
 }
 
@@ -131,11 +132,11 @@ bool modem_job_poll(struct modem_job *j){
 	j->result=WIFEXITED(result) ? WEXITSTATUS(result) : 128+WTERMSIG(result);
 	if(j->action==MODEM_SMS){
 		/* a sender that failed is not "unconfirmed" */
-		if(!j->delivered && !j->accepted && j->result){char t[64];snprintf(t,sizeof(t),"Not sent (modem error %d)",j->result);status(j,t);}
-		else if(!j->delivered){status(j,j->accepted ? "Delivery unconfirmed; SMSC accepted the message" : "Send unconfirmed; no automatic retry");}
+		if(!j->delivered && !j->accepted && j->result){char t[64];snprintf(t,sizeof(t),_("Not sent (modem error %d)"),j->result);status(j,t);}
+		else if(!j->delivered){status(j,j->accepted ? _("Delivery unconfirmed; SMSC accepted the message") : _("Send unconfirmed; no automatic retry"));}
 	}
-	else if(j->result){status(j,"Modem unavailable or call failed");}
-	else if(j->action==MODEM_CALL){status(j,"Call ended");}
+	else if(j->result){status(j,_("Modem unavailable or call failed"));}
+	else if(j->action==MODEM_CALL){status(j,_("Call ended"));}
 	return false;
 }
 
@@ -143,7 +144,7 @@ void modem_job_stop(struct modem_job *j){
 	if(!j->running || j->pid<=1 || j->action!=MODEM_CALL){return;}
 	/* i warned yall about bad code */
 	if(kill(-j->pid,SIGINT)<0 && errno==ESRCH){kill(j->pid,SIGTERM);}
-	status(j,"Ending the call...");
+	status(j,_("Ending the call..."));
 }
 
 void modem_job_close(struct modem_job *j){

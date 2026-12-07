@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <png.h>
 #include "apps.h"
+#include "i18n.h"
 /* THIS IS THIRD PARTY!!!!! */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
@@ -117,11 +118,31 @@ static char *exec_line(const char *v,bool terminal){
 	return out;
 }
 
+/* Name[ll_CC] over Name[ll] for the language in use, then Name through the file's gettext domain */
+struct names{char *name,*exact,*lang,*domain;};
+
+static void name_key(struct names *nm,const char *k,const char *v){
+	const char *l=i18n_language();size_t ll=strcspn(l,"_@."),n;
+	if(!strcmp(k,"Name")){if(!nm->name){nm->name=strdup(v);}}
+	else if(!strncmp(k,"Name[",5) && k[5+(n=strcspn(k+5,"]"))]==']'){
+		if(!nm->exact && n==strlen(l) && !strncmp(k+5,l,n)){nm->exact=strdup(v);}
+		else if(!nm->lang && n==ll && !strncmp(k+5,l,n)){nm->lang=strdup(v);}
+	}
+	else if((!strcmp(k,"X-GNOME-Gettext-Domain") || !strcmp(k,"X-Ubuntu-Gettext-Domain")) && !nm->domain){nm->domain=strdup(v);}
+}
+
+static char *name_pick(struct names *nm){
+	char *out=nm->exact ? strdup(nm->exact) : nm->lang ? strdup(nm->lang) : nm->name && nm->domain ? strdup(i18n_domain(nm->domain,nm->name)) : nm->name ? strdup(nm->name) : NULL;
+	free(nm->name);free(nm->exact);free(nm->lang);free(nm->domain);
+	return out;
+}
+
 static bool parse(const char *path,struct app *a){
 	FILE *f=fopen(path,"r");
 	char line[1024];
 	bool entry=false,hide=false,app=false,terminal=false;
 	char *icon=NULL,*exec=NULL;
+	struct names nm={0};
 	if(!f){return false;}
 
 	memset(a,0,sizeof(*a));
@@ -133,7 +154,7 @@ static bool parse(const char *path,struct app *a){
 		*eq=0;
 		const char *k=line,*v=eq+1;
 		if(!strcmp(k,"Type")){app=!strcmp(v,"Application");}
-		else if(!strcmp(k,"Name") && !a->name){a->name=strdup(v);}
+		else if(!strncmp(k,"Name",4) || !strncmp(k,"X-",2)){name_key(&nm,k,v);}
 		else if(!strcmp(k,"Exec") && !exec){exec=strdup(v);}
 		else if(!strcmp(k,"Icon") && !icon){icon=strdup(v);}
 		else if(!strcmp(k,"Terminal")){terminal=!strcmp(v,"true");}
@@ -142,6 +163,7 @@ static bool parse(const char *path,struct app *a){
 	}
 
 	fclose(f);
+	a->name=name_pick(&nm);
 	if(app && !hide && a->name && exec){a->exec=exec_line(exec,terminal);a->icon_name=icon;icon=NULL;}
 	free(exec);free(icon);
 
@@ -174,7 +196,7 @@ int apps_load(struct app **out,int icon_size){
 				if(!grown){break;}
 				list=grown;
 			}
-			if(snprintf(path,sizeof(path),"%sapplications/%s",dirs[d],e->d_name)<(int)sizeof(path) && parse(path,&list[n])){list[n].id=strndup(e->d_name,len-8);n++;}
+			if(snprintf(path,sizeof(path),"%sapplications/%s",dirs[d],e->d_name)<(int)sizeof(path) && parse(path,&list[n])){list[n].id=strndup(e->d_name,len-8);list[n].path=strdup(path);n++;}
 		}
 		closedir(dir);
 	}
@@ -191,6 +213,14 @@ unsigned char *icon_load(const char *name,int size){
 }
 
 void apps_free(struct app *list,int n){
-	for(int i=0;i<n;i++){free(list[i].id);free(list[i].name);free(list[i].exec);free(list[i].icon_name);free(list[i].icon);}
+	for(int i=0;i<n;i++){free(list[i].id);free(list[i].path);free(list[i].name);free(list[i].exec);free(list[i].icon_name);free(list[i].icon);}
 	free(list);
+}
+
+void apps_rename(struct app *list,int n){
+	for(int i=0;i<n;i++){
+		struct app a;
+		if(!list[i].path || !parse(list[i].path,&a)){continue;}
+		free(list[i].name);list[i].name=a.name;free(a.exec);free(a.icon_name);
+	}
 }

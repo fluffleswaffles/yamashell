@@ -8,6 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "contacts.h"
+#include "i18n.h"
 
 static void value(char *out,size_t capacity,const char *s){
 	size_t n=0;
@@ -91,5 +92,5 @@ const char *contacts_name(const char *number){
 	struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);
 	if(!checked || now.tv_sec-checked>=2){checked=now.tv_sec;count=contacts_load(contacts,512);}
 	for(int i=0;i<count;i++){if(!strcmp(number,contacts[i].number)){return contacts[i].name;}}
-	return *number ? number : "Unknown caller";
+	return *number ? number : _("Unknown caller");
 }

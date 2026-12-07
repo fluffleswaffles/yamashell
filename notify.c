@@ -8,6 +8,7 @@
 #include <systemd/sd-bus.h>
 #include "yamashell.h"
 #include "haptics.h"
+#include "i18n.h"
 
 #define PATH "/org/freedesktop/Notifications"
 #define IFACE "org.freedesktop.Notifications"
@@ -96,7 +97,7 @@ static int method_notify(sd_bus_message *m,void *data,sd_bus_error *err){
 	copy(n.app,sizeof(n.app),app);
 	copy(n.icon,sizeof(n.icon),image && *image ? image : *icon ? icon : desktop ? desktop : "");
 	copy(n.title,sizeof(n.title),summary);copy(n.body,sizeof(n.body),body);
-	if(!n.title[0]){copy(n.title,sizeof(n.title),app[0] ? app : "Notification");}
+	if(!n.title[0]){copy(n.title,sizeof(n.title),app[0] ? app : _("Notification"));}
 	n.critical=urgency>=2;
 
 	if(timeout>0 && !n.critical){n.expire=milliseconds()+(uint32_t)timeout;if(!n.expire){n.expire=1;}}

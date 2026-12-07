@@ -5,3 +5,4 @@ Exec=yamashell-settings
 Icon=yamashell-settings
 Terminal=false
 Categories=Settings;
+X-GNOME-Gettext-Domain=yamashell

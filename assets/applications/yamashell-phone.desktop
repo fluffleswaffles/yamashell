@@ -4,3 +4,4 @@ Name=Phone
 Exec=yamashell-phone
 Icon=yamashell-phone
 Categories=Telephony;
+X-GNOME-Gettext-Domain=yamashell

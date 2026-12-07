@@ -10,6 +10,7 @@
 #include <sys/random.h>
 #include <crypt.h>
 #include "config.h"
+#include "i18n.h"
 
 #define LINE 512
 
@@ -130,11 +131,11 @@ float config_scale(void){
 }
 
 const struct accent accents[NACCENTS]={
-	{"sky","Sky blue",0x3cb2ff,0x0b72c9},
-	{"mustard","Mustard yellow",0xffb617,0xc47d00},
-	{"emerald","Emerald green",0x6d9938,0x446b1f},
-	{"purple","Deep purple",0x662f6b,0x3b1740},
-	{"crimson","Crimson pink",0xe04d67,0xa52d48},
+	{"sky",N_("Sky blue"),0x3cb2ff,0x0b72c9},
+	{"mustard",N_("Mustard yellow"),0xffb617,0xc47d00},
+	{"emerald",N_("Emerald green"),0x6d9938,0x446b1f},
+	{"purple",N_("Deep purple"),0x662f6b,0x3b1740},
+	{"crimson",N_("Crimson pink"),0xe04d67,0xa52d48},
 };
 uint32_t theme_accent=0x3cb2ff,theme_accent2=0x0b72c9,theme_select=0x194a6b,theme_select2=0x042f54;
 
