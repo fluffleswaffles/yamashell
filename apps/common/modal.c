@@ -9,17 +9,17 @@
 #include <linux/input.h>
 #include "app.h"
 #include "haptics.h"
+#include "i18n.h"
+#include "widgets.h"
 
 #define PAD 20
-#define LINES 8
-#define LINE_H 22
 #define BTN_H 44
 #define GAP 10
 #define FIELD_H 44
 
 static struct{
-	char title[96],lines[LINES][160],buttons[MODAL_BUTTONS][32];
-	int n,nlines,focus,pressed;
+	char title[96],body[640],buttons[MODAL_BUTTONS][32];
+	int n,focus,pressed;
 	void (*done)(int);
 	bool (*entry_done)(int,const char *);
 	struct spring show,press,swap,shake;
@@ -29,38 +29,25 @@ static struct{
 }m;
 
 static float card_w(void){return fminf(app_w-48,440);}
-static float card_h(void){return PAD+26+12+m.nlines*LINE_H+18+(m.entry ? FIELD_H+34 : 0)+BTN_H+PAD;}
+static float body_h(void){return ry_paragraph_height(RY_T_BODY,card_w()-2*PAD,m.body);}
+/* buttons whose labels do not fit side by side go one under the other */
+static bool stacked(void){
+	float w=(card_w()-2*PAD-(m.n-1)*GAP)/m.n;
+	for(int i=0;i<m.n;i++){if(ry_label_width(RY_T_BUTTON,m.buttons[i])+24>w){return true;}}
+	return false;
+}
+static float buttons_h(void){return stacked() ? m.n*BTN_H+(m.n-1)*GAP : BTN_H;}
+static float card_h(void){return PAD+26+12+body_h()+18+(m.entry ? FIELD_H+34 : 0)+buttons_h()+PAD;}
 static float card_x(void){return (app_w-card_w())/2;}
 
 static float card_y(void){return (app_h-(m.entry ? keyboard_height() : 0)-card_h())/2+(1-m.show.x)*40;}
 
 static void button_box(int i,float *x,float *y,float *w){
+	float bottom=card_y()+card_h()-PAD;
+	if(stacked()){*w=card_w()-2*PAD;*x=card_x()+PAD;*y=bottom-buttons_h()+i*(BTN_H+GAP);return;}
 	*w=(card_w()-2*PAD-(m.n-1)*GAP)/m.n;
 	*x=card_x()+PAD+i*(*w+GAP);
-	*y=card_y()+card_h()-PAD-BTN_H;
-}
-
-static void wrap(const char *body){
-	float max=card_w()-2*PAD;
-	m.nlines=0;
-	while(*body && m.nlines<LINES){
-		char *l=m.lines[m.nlines++];size_t n=0,fit=0;
-		while(body[n] && body[n]!='\n' && n<sizeof(m.lines[0])-1){
-			size_t end=n;
-			while(body[end]==' '){end++;}
-			while(body[end] && body[end]!=' ' && body[end]!='\n'){end++;}
-			if(end>=sizeof(m.lines[0])){break;}
-			memcpy(l,body,end);l[end]=0;
-			if(fit && text(F_TEXT,0,0,l,16,C_WHITE,0,0)>max){break;}
-			n=fit=end;
-		}
-
-		if(!fit && *body!='\n'){fit=sizeof(m.lines[0])-1;}
-		memcpy(l,body,fit);l[fit]=0;
-		body+=fit;
-		while(*body==' '){body++;}
-		if(*body=='\n'){body++;}
-	}
+	*y=bottom-BTN_H;
 }
 
 static void open(const char *title,const char *body,const char *const *buttons,int n){
@@ -73,7 +60,7 @@ static void open(const char *title,const char *body,const char *const *buttons,i
 	for(int i=0;i<n;i++){snprintf(m.buttons[i],sizeof(m.buttons[i]),"%s",buttons[i]);}
 	m.n=n;m.focus=0;m.pressed=-1;m.open=true;m.outside=false;
 	memset(m.value,0,sizeof(m.value));m.error[0]=0;
-	wrap(body);
+	snprintf(m.body,sizeof(m.body),"%s",body);
 	spring_to(&m.show,1);
 	app_redraw();
 }
@@ -133,34 +120,28 @@ bool modal_step(float dt){
 void modal_draw(void){
 	float s=clampf(m.show.x,0,1);
 	if(s<=0){return;}
-	clip(0,0,app_w,app_h);
-	fill(0,0,app_w,app_h,0,0,0,.55f*s);
+	ry_pane(0,1e9);
+	ry_scrim(0,app_w,s);
 	float x=card_x(),y=card_y(),w=card_w();
-	fill(x,y,w,card_h(),18,0x343434,0x232323,s);
+	ry_card(x,y,w,card_h(),s);
 	/* a new step slides in from the right */
 	float c=s*clampf(m.swap.x,0,1),cx=x+(1-clampf(m.swap.x,0,1))*24;
-	text(F_TEXT,cx+PAD,y+PAD+20,m.title,21,C_WHITE,c,0);
-	for(int i=0;i<m.nlines;i++){text(F_TEXT,cx+PAD,y+PAD+26+12+16+i*LINE_H,m.lines[i],16,C_WHITE,.75f*c,0);}
+	ry_label_fit(RY_T_CARD,cx+PAD,y+PAD+20,w-2*PAD,m.title,0,c);
+	ry_paragraph(RY_T_BODY,cx+PAD,y+PAD+26+12+16,w-2*PAD,m.body,c);
 	if(m.entry){
-		float fy=y+PAD+26+12+m.nlines*LINE_H+14,fw=w-2*PAD,sx=x+PAD+m.shake.x*30;
-		fill(x+PAD,fy,fw,FIELD_H,10,C_BUBBLE,C_BUBBLE,s);
-		fill(x+PAD+10,fy+FIELD_H-2,fw-20,2,1,m.error[0] ? 0xff8a80 : C_ACCENT,m.error[0] ? 0xff8a80 : C_ACCENT2,s);
+		float fy=y+PAD+26+12+body_h()+14,fw=w-2*PAD,sx=x+PAD+m.shake.x*30;
+		ry_field(x+PAD,fy,fw,FIELD_H,true,m.error[0],s);
 		int n=0;
 		for(const char *p=m.value;*p;p++){if(((unsigned char)*p&0xc0)!=0x80){n++;}}
-		float dot=12,gap=10,max=(fw-24)/(dot+gap);
-		for(int i=0;i<n && i<max;i++){fill(sx+14+i*(dot+gap),fy+(FIELD_H-dot)/2,dot,dot,dot/2,C_WHITE,C_WHITE,s);}
-		if(app_modal_caret()){fill(sx+14+fminf(n,max)*(dot+gap)-(n ? 4 : 0),fy+10,2,FIELD_H-20,1,C_ACCENT,C_ACCENT2,s);}
-		if(!n){text(F_TEXT,x+PAD+22,fy+28,m.numeric ? "Digits" : "Type here",16,C_WHITE,.35f*c,0);}
-		if(m.error[0]){text(F_TEXT,x+PAD,fy+FIELD_H+22,m.error,15,0xff8a80,s,0);}
+		ry_mask(sx+14,fy+FIELD_H/2,n,fw,app_modal_caret(),s);
+		if(!n){ry_text(F_TEXT,x+PAD+22,fy+28,m.numeric ? _("Digits") : _("Type here"),16,C_WHITE,.35f*c,0);}
+		if(m.error[0]){ry_label_tint(RY_T_SUB,x+PAD,fy+FIELD_H+22,fw,m.error,0,C_ERROR,s);}
 		keyboard_draw(m.numeric);
 	}
 	for(int i=0;i<m.n;i++){
 		float bx,by,bw;button_box(i,&bx,&by,&bw);
 		bool main=i==m.n-1 && m.n>1;
-		if(m.keys && i==m.focus){fill(bx-3,by-3,bw+6,BTN_H+6,(BTN_H+6)/2.f,C_WHITE,C_WHITE,.85f*s);}
-		fill(bx,by,bw,BTN_H,BTN_H/2.f,main ? C_ACCENT : C_TILE,main ? C_ACCENT2 : C_TILE2,s);
-		if(i==m.pressed){fill(bx,by,bw,BTN_H,BTN_H/2.f,0,0,.3f*m.press.x*s);}
-		text(F_TEXT,bx+bw/2,by+28,m.buttons[i],17,C_WHITE,s,1);
+		ry_button(bx,by,bw,BTN_H,0,m.buttons[i],main ? B_ACCENT : B_TILE,i==m.pressed && m.press.x>.5f,m.keys && i==m.focus,s);
 	}
 }
 

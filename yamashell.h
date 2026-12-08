@@ -95,6 +95,8 @@ void power_finish(struct server *s);
 void power_settings(struct server *s);
 void power_sleep(struct server *s);
 bool power_asleep(struct server *s);
+/* the lock screen came up: its shorter timeout starts */
+void power_locked(struct server *s);
 bool power_key(struct server *s, uint32_t key, uint32_t state);
 bool power_touch(struct server *s, int id, int state);
 bool power_pointer(struct server *s);
@@ -161,10 +163,12 @@ bool ui_draw_under(struct server *s);
 void ui_draw_over(struct server *s);
 bool ui_animating(struct server *s);
 void ui_window_mapped(struct server *s, struct surface *v);
-/* llock screen */
+/* lock screen */
 void ui_lock(struct server *s);
 void ui_unlock(struct server *s);
 bool ui_locked(struct server *s);
+/* locked with nothing over it: no call, no alarm */
+bool ui_lock_shown(struct server *s);
 /* lock screen dark */
 void ui_aod(struct server *s, bool on);
 

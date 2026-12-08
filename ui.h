@@ -8,8 +8,10 @@
 #include FT_FREETYPE_H
 #include "yamashell.h"
 #include "config.h"
+#include "i18n.h"
 #include "level.h"
 #include "motion.h"
+#include "apps/common/widgets.h"
 
 #define STATUS 30
 #define EDGE 24 /* back zone at the left/right edge */
@@ -49,7 +51,7 @@ struct layer{GLuint vbo;struct vtx *v;int n,cap,drawn;uint64_t hash;bool valid;}
 struct item{int layer,act,arg;float x,y,w,h;int ref;};
 struct glyph{uint32_t cp;int face,size,x,y,w,h,left,top,adv;};
 struct toggle{const char *name;uint32_t icon;bool on,na;};
-struct status{int pct;bool charging,charger,usb,card,data;int signal,rat,charge_mode,net_ma;};
+struct status{int pct;bool charging,charger,usb,data;int signal,rat,charge_mode;};
 struct nicon{char name[160];bool ok;uint32_t used;};
 struct desk;
 struct ui{
@@ -109,7 +111,6 @@ extern struct toggle toggles[NTOGGLES];
 #define I_DATA 0xe8d5 /* swap_vert, mobile data up */
 #define I_BATTERY 0xe1a5
 #define I_CHARGING 0xe1a3
-#define I_CARD 0xe623
 #define I_NOTE 0xe7f4
 #define I_BACK 0xe5c4
 #define I_HOME 0xe88a
@@ -228,6 +229,8 @@ int lock_cover(struct ui *u);
 void lock_draw_pane(struct server *s);
 /* the frosted wallpaper over screen rows top..bottom */
 void ui_glass(struct server *s,int top,int bottom);
+/* widgets-shell.c: the layer apps/common/widgets.c draws into */
+void ry_target(struct ui *u,struct layer *l);
 /* ui.c */
 void app_icon(struct ui *u,struct layer *l,float x,float y,int i);
 void app_cell(struct ui *u,struct layer *l,int layer,int i,float x,float y,float w);
@@ -236,7 +239,7 @@ void tiles_init(struct ui *u);
 void tiles_finish(struct ui *u);
 int tiles_per_page(void);
 int tiles_pages(struct ui *u);
-void tiles_build(struct ui *u,struct layer *l,struct layer *top);
+void tiles_build(struct ui *u,struct layer *l);
 /* the tiles that are not plain toggles: settings switches, lock, apps */
 bool tiles_activate(struct server *s,int id);
 void tiles_turn(struct ui *u,int dir);

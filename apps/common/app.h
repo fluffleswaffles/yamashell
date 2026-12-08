@@ -9,17 +9,8 @@
 #include <math.h>
 #include "motion.h"
 #include "config.h"
+#include "widgets.h"
 
-/* colors. tiles and the accent are gradients top to bottom */
-#define C_WHITE 0xffffff
-#define C_TILE 0x484848
-#define C_TILE2 0x1f1f1f
-#define C_ACCENT theme_accent
-#define C_ACCENT2 theme_accent2
-#define C_SELECT theme_select
-#define C_SELECT2 theme_select2
-#define C_TRACK 0x484848
-#define C_BUBBLE 0x1a1a1a
 enum{F_TEXT,F_LIGHT,F_ICON,F_COUNT};
 enum{T_DOWN,T_MOVE,T_UP,T_CANCEL};
 
@@ -51,6 +42,7 @@ void app_quit(void);
 bool app_focused(void);
 bool app_activated(void);
 bool app_hardware_keyboard(void);
+bool app_touchscreen(void);
 float keyboard_height(void);
 void keyboard_draw(bool numeric);
 bool keyboard_touch(int state,double x,double y,bool numeric);

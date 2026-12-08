@@ -29,20 +29,20 @@ void app_icon(struct ui *u,struct layer *l,float x,float y,int i){
 		quad_pixels(l,cell_x(i),cell_y(i),phys(ICON),phys(ICON),x,y,white(1),2);
 	}
 	else{
+		/* a color from the name, the same every time */
 		uint32_t h=2166136261u;
 		for(const char *p=a->name;*p;p++){h=(h^(unsigned char)*p)*16777619u;}
-		rect(l,x+4,y+4,ICON-8,ICON-8,14,rgb(0x404040|(h&0x3f3f3f)<<1,1),rgb(0x202020|(h&0x3f3f3f),1));
+		ry_target(u,l);
+		ry_fill(x+4,y+4,ICON-8,ICON-8,14,0x404040|(h&0x3f3f3f)<<1,0x202020|(h&0x3f3f3f),1);
 		char first[8]={0};const char *p=a->name;utf8(&p);memcpy(first,a->name,(size_t)(p-a->name));
-		text(u,l,F_TEXT,x+ICON/2.f,y+ICON/2.f+11,first,30,white(1),1);
+		ry_text(F_TEXT,x+ICON/2.f,y+ICON/2.f+11,first,30,C_WHITE,1,1);
 	}
-	if(running(a)){rect(l,x+ICON/2.f-3,y+ICON+4,6,6,3,white(.9f),white(.9f));}
+	if(running(a)){ry_target(u,l);ry_fill(x+ICON/2.f-3,y+ICON+4,6,6,3,C_WHITE,C_WHITE,.9f);}
 }
 
 void app_cell(struct ui *u,struct layer *l,int layer,int i,float x,float y,float w){
-	char name[96];
 	app_icon(u,l,x+(w-ICON)/2,y+8,i);
-	fit_text(u,F_TEXT,u->apps[i].name,15,w-10,name,sizeof(name));
-	text(u,l,F_TEXT,x+w/2,y+8+ICON+28,name,15,white(1),1);
+	ry_target(u,l);ry_label_tint(RY_T_SUB,x+w/2,y+8+ICON+28,w-10,u->apps[i].name,1,C_WHITE,1);
 	item(u,layer,A_LAUNCH,i,x+2,y,w-4,ICON+40);
 }
 
@@ -56,8 +56,6 @@ void ui_atlas_upload(struct ui *u){
 }
 
 /* layer contents */
-static const char *days[]={"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
-static const char *months[]={"January","February","March","April","May","June","July","August","September","October","November","December"};
 static uint64_t layer_hash(const struct layer *l){
 	const unsigned char *p=(const unsigned char *)l->v;
 	size_t bytes=sizeof(*l->v)*(size_t)l->n;
@@ -101,21 +99,23 @@ static void build(struct ui *u){
 
 	status_bar(u,hm);
 
-	snprintf(buf,sizeof(buf),"%s, %d %s",days[tm.tm_wday],tm.tm_mday,months[tm.tm_mon]);
+	/* TRANSLATORS: the lock screen's date: weekday, day of the month, month ("Thursday, 10 December") */
+	snprintf(buf,sizeof(buf),_("%1$s, %2$d %3$s"),i18n_weekday(tm.tm_wday,false),tm.tm_mday,i18n_month(tm.tm_mon));
 	desk_build(u,home,dock,hm);
 	item(u,L_DOCK,A_MENU,0,ui_w/2.f-80,ui_h-BOTTOM,160,BOTTOM);
 
 	/* app menu: every installed app. the sheet reaches past the screen so the spring overshoot never shows a gap */
 	float sw=fminf(ui_w-32,520),sx=(ui_w-sw)/2,sy=STATUS+14;
-	rect(menu,sx,sy,sw,SEARCH_H,SEARCH_H/2.f,white(.13f),white(.09f));
-	icon(u,menu,sx+24,sy+SEARCH_H/2.f,I_SEARCH,22,white(.7f));
+	ry_target(u,menu);
+	ry_shape(sx,sy,sw,SEARCH_H,RY_RADIUS,B_GLASS,false,1);
+	ry_icon(sx+24,sy+SEARCH_H/2.f,I_SEARCH,22,C_WHITE,.7f);
 	if(u->query[0]){
-		float w=text(u,menu,F_TEXT,sx+46,sy+SEARCH_H/2.f+6,u->query,18,white(1),0);
-		rect(menu,sx+48+w,sy+10,2,SEARCH_H-20,1,rgb(theme_accent,1),rgb(theme_accent,1));
-		icon(u,menu,sx+sw-22,sy+SEARCH_H/2.f,I_CLEAR,20,white(.7f));
+		float w=ry_label_tint(RY_T_LEAD,sx+46,sy+SEARCH_H/2.f+6,sw-100,u->query,0,C_WHITE,1);
+		ry_caret(sx+48+w,sy+10,SEARCH_H-20,1);
+		ry_icon(sx+sw-22,sy+SEARCH_H/2.f,I_CLEAR,20,C_WHITE,.7f);
 		item(u,L_MENU,A_CLEAR,0,sx+sw-48,sy,48,SEARCH_H);
 	}
-	else{text(u,menu,F_TEXT,sx+46,sy+SEARCH_H/2.f+6,"Type to search apps",18,white(.45f),0);}
+	else{ry_label_fit(RY_T_LEAD,sx+46,sy+SEARCH_H/2.f+6,sw-60,_("Type to search apps"),0,.75f);}
 	int cols=(int)(ui_w/(ui_w>ui_h ? 105.f : 90.f));if(cols<3){cols=3;}
 	int order[256],n=0;
 	for(int best=3;best>0;best--){for(int i=0;i<u->napps && n<256;i++){if(match(u->apps[i].name,u->query)==best){order[n++]=i;}}}
@@ -123,8 +123,10 @@ static void build(struct ui *u){
 	for(int k=0;k<n;k++){app_cell(u,&u->layers[L_APPS],L_APPS,order[k],mc*(k%cols),MENU_TOP+(k/cols)*row,mc);}
 	u->apps_scroll.max=fmaxf(0,MENU_TOP+(n+cols-1)/cols*row+16-ui_h);
 
-	if(!u->napps){text(u,menu,F_TEXT,ui_w/2.f,ui_h/2.f,"No apps installed",18,white(.7f),1);}
-	else if(!n){snprintf(buf,sizeof(buf),"No apps match \u201c%.40s\u201d",u->query);text(u,menu,F_TEXT,ui_w/2.f,MENU_TOP+40,buf,18,white(.6f),1);}
+	ry_target(u,menu);
+	if(!u->napps){ry_label_fit(RY_T_LEAD,ui_w/2.f,ui_h/2.f,ui_w-32,_("No apps installed"),1,1);}
+	/* TRANSLATORS: %s is what was typed in the app menu's search field */
+	else if(!n){snprintf(buf,sizeof(buf),_("No apps match \xe2\x80\x9c%.40s\xe2\x80\x9d"),u->query);ry_label_fit(RY_T_LEAD,ui_w/2.f,MENU_TOP+40,ui_w-32,buf,1,1);}
 
 	shade_build(u);
 	if(u->locked){lock_build(u,hm,buf,tm.tm_min);}
@@ -259,7 +261,9 @@ static int conf_changed(int fd,uint32_t mask,void *data){
 	u->conf_hash=h;
 	config_get("wallpaper",w,sizeof(w));
 	if(strcmp(w,u->wall_conf)){snprintf(u->wall_conf,sizeof(u->wall_conf),"%s",w);wallpaper(u);schedule_repaint(s,true);}
-	theme_load();u->dirty=true;
+	char lang[16];snprintf(lang,sizeof(lang),"%s",i18n_language());
+	theme_load();i18n_load();u->dirty=true;
+	if(strcmp(lang,i18n_language())){apps_rename(u->apps,u->napps);}u->status_dirty=true;
 	if(config_scale()!=ui_scale){rescale(s);}
 	input_keymap(s);
 	power_settings(s);
@@ -827,7 +831,7 @@ bool ui_draw_under(struct server *s){
 	draw_layer(u,L_HOME,-u->page.x*ui_w,0);
 	draw_layer(u,L_DOCK,0,0);
 	{struct layer *l=&u->taskl;l->n=0;desk_draw_under(u,l);ui_atlas_upload(u);draw_dynamic(u,l);}
-	if(u->dim.x>0){struct layer *l=&u->taskl;l->n=0;float a=fminf(u->dim.x,1);rect(l,0,0,ui_w,ui_h,0,(struct col){0,0,0,a},(struct col){0,0,0,a});draw_dynamic(u,l);}
+	if(u->dim.x>0){struct layer *l=&u->taskl;l->n=0;float a=fminf(u->dim.x,1);ry_target(u,l);ry_veil(0,0,ui_w,ui_h,0,a,a);draw_dynamic(u,l);}
 	end(s);
 	return u->app.x>.01f;
 }
@@ -844,9 +848,10 @@ static void draw_pull(struct ui *u,struct layer *dyn){
 		y=cy-size/2;
 		x=u->x0<ui_w/2.f ? -size+b*(size+20) : ui_w-b*(size+20);
 	}
-	rect(dyn,x,y,size,size,size/2,(struct col){.1f*a,.1f*a,.1f*a,.82f*a},(struct col){.1f*a,.1f*a,.1f*a,.82f*a});
+	ry_target(u,dyn);
+	ry_shape(x,y,size,size,size/2,B_BUBBLE,false,.82f*a);
 	float ia=clampf((b-.3f)/.4f,0,1);
-	if(ia>0){icon(u,dyn,x+size/2,y+size/2,home ? (u->hint.x>.5f ? I_TASKS : I_HOME) : I_BACK,(int)(size*.6f),white(ia));}
+	if(ia>0){ry_icon(x+size/2,y+size/2,home ? (u->hint.x>.5f ? I_TASKS : I_HOME) : I_BACK,(int)(size*.6f),C_WHITE,ia);}
 }
 
 void ui_draw_over(struct server *s){
@@ -886,7 +891,7 @@ void ui_draw_over(struct server *s){
 	int l=active_layer(u);
 	if(u->keys && !is_open(&u->tasks) && u->tile_edit.x<=.001f && u->focus>=0 && owner(u->items[u->focus].layer)==l){
 		struct item *it=&u->items[u->focus];float ox,oy;layer_offset(u,it->layer,&ox,&oy);
-		rect(dyn,it->x+ox,it->y+oy,it->w,it->h,10,rgb(theme_select,.35f),rgb(theme_select2,.35f));
+		ry_target(u,dyn);ry_select(it->x+ox,it->y+oy,it->w,it->h,1);
 	}
 	draw_pull(u,dyn);
 	shade_draw_swipe(u,dyn);
@@ -949,6 +954,7 @@ void ui_init(struct server *s){
 		u->face[F_LIGHT]=font(u,"YAMASHELL_FONT_LIGHT",ASSETS "Ubuntu-Light.ttf");
 		u->face[F_ICON]=font(u,"YAMASHELL_ICONS",ASSETS "MaterialIcons-Regular.ttf");
 	}
+	ry_target(u,&u->dynamic);
 
 	u->pixels=calloc((size_t)ATLAS_W*ATLAS_H,4);
 	if(!u->pixels){abort();}

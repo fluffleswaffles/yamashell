@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <linux/input.h>
 #include "app.h"
 #include "config.h"
 #include "haptics.h"
+#include "i18n.h"
+#include "widgets.h"
 
 static double down_x,down_y;
 static bool shift;
@@ -28,15 +31,14 @@ static const char *row(int r,bool numeric){
 void keyboard_draw(bool numeric){
 	if(!keyboard_height()){return;}
 	float top=app_h-keyboard_height();
-	fill(0,top,app_w,keyboard_height(),0,C_BUBBLE,C_BUBBLE,1);
+	ry_shape(0,top,app_w,keyboard_height(),0,B_BUBBLE,false,1);
 	for(int r=0;r<4;r++){
 		const char *s=row(r,numeric);int n=strlen(s)+((r==2 || r==3) ? 1 : 0);float w=(float)app_w/n;
 		for(int c=0;c<n;c++){
-			char label[8]={0};
-			if(c<(int)strlen(s)){label[0]=shift && s[c]>='a' && s[c]<='z' ? s[c]-32 : s[c];if(s[c]==' '){strcpy(label,"Space");}}
-			fill(c*w+2,top+r*40+3,w-4,35,6,C_TILE,C_TILE2,1);
-			if(c==(int)strlen(s)){icon((c+.5f)*w,top+r*40+20,r==2 ? 0xe14a : numeric ? 0xe5ca : 0xe5d8,22,shift && !numeric && r==3 ? C_ACCENT : C_WHITE,1);}
-			else{text(F_TEXT,(c+.5f)*w,top+r*40+27,label,17,C_WHITE,1,1);}
+			char label[32]={0};
+			if(c<(int)strlen(s)){label[0]=shift && s[c]>='a' && s[c]<='z' ? s[c]-32 : s[c];if(s[c]==' '){snprintf(label,sizeof(label),"%s",_("Space"));}}
+			bool special=c==(int)strlen(s);
+			ry_key(c*w+2,top+r*40+3,w-4,35,label,NULL,special ? (r==2 ? 0xe14a : numeric ? 0xe5ca : 0xe5d8) : 0,special && shift && !numeric && r==3 ? B_ACCENT : B_TILE,false,false,1);
 		}
 	}
 }

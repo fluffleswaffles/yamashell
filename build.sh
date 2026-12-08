@@ -29,13 +29,14 @@ else
 	APP_FLAGS=(-I"$SYSROOT/usr/include/freetype2" -L"$OUT/../vc-khrn" -lvcgl -lwayland-client -lwayland-egl -lxkbcommon -lfreetype -lpng16 -ljpeg -lm)
 fi
 "${CC[@]}" -std=gnu11 -O2 -g -Wall -Wextra -Werror -I"$OUT" -I"$HERE" \
-	"$HERE/server.c" "$HERE/render.c" "$HERE/shell.c" "$HERE/input.c" "$HERE/data.c" "$HERE/console.c" "$HERE/ui.c" "$HERE/call.c" "$HERE/alarm.c" "$HERE/draw.c" "$HERE/status.c" "$HERE/shade.c" "$HERE/tasks.c" "$HERE/home.c" "$HERE/tiles.c" "$HERE/apps.c" "$HERE/notify.c" "$HERE/power.c" "$HERE/powermenu.c" "$HERE/proximity.c" "$HERE/lock.c" "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/image.c" "$OUT/xdg-shell.c" "$OUT/xdg-decoration.c" "$OUT/e6-vc-image.c" \
-	"$HERE/sound.c" "$HERE/haptics.c" "$HERE/apps/common/messages.c" "$HERE/apps/common/modem.c" "$HERE/apps/common/contacts.c" "$HERE/apps/common/sensors.c" "$HERE/apps/common/alarms.c" -o "$OUT/yamashell" "${FLAGS[@]}"
+	"$HERE/server.c" "$HERE/render.c" "$HERE/shell.c" "$HERE/input.c" "$HERE/data.c" "$HERE/console.c" "$HERE/ui.c" "$HERE/call.c" "$HERE/alarm.c" "$HERE/draw.c" "$HERE/status.c" "$HERE/shade.c" "$HERE/tasks.c" "$HERE/home.c" "$HERE/tiles.c" "$HERE/apps.c" "$HERE/notify.c" "$HERE/power.c" "$HERE/powermenu.c" "$HERE/proximity.c" "$HERE/lock.c" "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/i18n.c" "$HERE/image.c" "$OUT/xdg-shell.c" "$OUT/xdg-decoration.c" "$OUT/e6-vc-image.c" \
+	"$HERE/sound.c" "$HERE/haptics.c" "$HERE/apps/common/messages.c" "$HERE/apps/common/modem.c" "$HERE/apps/common/contacts.c" "$HERE/apps/common/sensors.c" "$HERE/apps/common/alarms.c" "$HERE/apps/common/widgets.c" "$HERE/widgets-shell.c" -DRY_SHELL -o "$OUT/yamashell" "${FLAGS[@]}"
 for app in "$HERE"/apps/*/; do
 	name=$(basename "$app")
 	[ "$name" != common ] || continue
-	[ "$name" != contacts ] || continue
 	"${CC[@]}" -std=gnu11 -O2 -g -Wall -Wextra -Werror -I"$OUT" -I"$HERE" -I"$HERE/apps/common" \
-		"$app"*.c "$HERE"/apps/common/*.c "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/haptics.c" "$HERE/image.c" "$HERE/apps.c" "$OUT/xdg-shell.c" -o "$OUT/yamashell-$name" "${APP_FLAGS[@]}"
+		"$app"*.c "$HERE"/apps/common/*.c "$HERE/level.c" "$HERE/motion.c" "$HERE/config.c" "$HERE/i18n.c" "$HERE/haptics.c" "$HERE/image.c" "$HERE/apps.c" "$OUT/xdg-shell.c" -o "$OUT/yamashell-$name" "${APP_FLAGS[@]}"
 done
 "${CC[@]}" -std=gnu11 -O2 -g -Wall -Wextra -Werror -I"$HERE" "$HERE/modem-state.c" "$HERE/apps/common/calls.c" -o "$OUT/yamashell-modem-state"
+rm -rf "$OUT/locale"
+python3 "$HERE/po/po.py" mo "$OUT/locale"

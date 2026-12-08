@@ -51,14 +51,16 @@ static struct{
 	EGLDisplay egl;EGLSurface es;EGLContext ctx;
 	GLuint program,flat,atlas,bound,vbo,ebo;GLint ts;
 	FT_Library ft;FT_Face face[F_COUNT];
-	struct glyph glyphs[GLYPHS];int nglyphs,slot[SLOTS],ax,ay,arow;
+	struct glyph glyphs[GLYPHS];int nglyphs,slot[SLOTS],ax,ay,arow,dirty0,dirty1;
 	struct tex tex[TEXTURES];int ntex;
 	struct vtx v[QUADS*4];int nq,first;
 	int pw,ph,touch;uint32_t last;
 	bool configured,quit,redraw,moving,resized,focused,caret,activated;
 	uint32_t edited,wake,stepped;
-	bool numeric;
+	bool numeric,touchscreen;
 }a={.pw=640,.ph=450,.touch=-1};
+/* the glyph atlas' coverage, uploaded from here */
+static unsigned char coverage[ATLAS*ATLAS];
 /* clip in physical pixels */
 static float cx0,cy0,cx1,cy1;
 static volatile sig_atomic_t stopping;
@@ -73,14 +75,28 @@ bool app_modal_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%
 void app_quit(void){a.quit=true;}
 bool app_focused(void){return a.focused;}
 bool app_activated(void){return a.activated;}
-__attribute__((weak)) void app_text(const char *utf8){(void)utf8;}
+bool app_touchscreen(void){return a.touchscreen;}
 
 /* drawing */
 /* alacritty's way, proven on the VC: the quads since the last draw go once into the vbo
  * behind the earlier ones of this frame, a static ebo */
+/* new glyphs go up in one band of rows, not one upload each: every upload is a VC bulk transfer */
+static void upload(void){
+	int rows=a.dirty1-a.dirty0;
+	unsigned char *rgba=rows>0 ? malloc((size_t)ATLAS*rows*4) : NULL;
+	if(!rgba){return;}
+	for(size_t i=0;i<(size_t)ATLAS*rows;i++){unsigned char *d=rgba+i*4;d[0]=d[1]=d[2]=255;d[3]=coverage[(size_t)a.dirty0*ATLAS+i];}
+	glBindTexture(GL_TEXTURE_2D,a.atlas);
+	glTexSubImage2D(GL_TEXTURE_2D,0,0,a.dirty0,ATLAS,rows,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+	if(a.bound!=a.atlas){glBindTexture(GL_TEXTURE_2D,a.bound);}
+	free(rgba);
+	a.dirty0=ATLAS;a.dirty1=0;
+}
+
 static void flush(void){
 	int n=a.nq-a.first;
 	if(n<=0){return;}
+	if(a.dirty1>a.dirty0){upload();}
 	size_t off=(size_t)a.first*4*sizeof(struct vtx);
 	glBufferSubData(GL_ARRAY_BUFFER,(GLintptr)off,(GLsizeiptr)(n*4*sizeof(struct vtx)),a.v+a.first*4);
 	glVertexAttribPointer(0,2,GL_SHORT,GL_FALSE,sizeof(struct vtx),(const void *)(off+offsetof(struct vtx,x)));
@@ -212,7 +228,7 @@ static uint32_t utf8(const char **p){
 
 static void atlas_reset(void){
 	flush();
-	a.nglyphs=0;a.ax=a.ay=a.arow=0;
+	a.nglyphs=0;a.ax=a.ay=a.arow=0;a.dirty0=ATLAS;a.dirty1=0;
 	memset(a.slot,0xff,sizeof(a.slot));
 }
 
@@ -230,14 +246,9 @@ static struct glyph *glyph(int face,int size,uint32_t cp){
 	struct glyph *g=&a.glyphs[a.nglyphs];
 	*g=(struct glyph){face,size,a.ax,a.ay,w,gh,f->glyph->bitmap_left,f->glyph->bitmap_top,cp,f->glyph->advance.x/64.f};
 	if(w && gh){
-		unsigned char *rgba=malloc((size_t)w*gh*4);
-		if(!rgba){return NULL;}
-		for(int j=0;j<gh;j++){
-			for(int i=0;i<w;i++){unsigned char *d=rgba+((size_t)j*w+i)*4;d[0]=d[1]=d[2]=255;d[3]=b->buffer[(ptrdiff_t)j*b->pitch+i];}
-		}
-		bind(a.atlas,ATLAS,ATLAS);
-		glTexSubImage2D(GL_TEXTURE_2D,0,a.ax,a.ay,w,gh,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
-		free(rgba);
+		for(int j=0;j<gh;j++){memcpy(coverage+(size_t)(a.ay+j)*ATLAS+a.ax,b->buffer+(ptrdiff_t)j*b->pitch,(size_t)w);}
+		if(a.ay<a.dirty0){a.dirty0=a.ay;}
+		if(a.ay+gh>a.dirty1){a.dirty1=a.ay+gh;}
 	}
 	a.ax+=w+1;if(gh>a.arow){a.arow=gh;}
 	a.slot[h]=a.nglyphs++;
@@ -437,7 +448,7 @@ static const struct wl_touch_listener touch_listener={.down=touch_down,.up=touch
 static void capabilities(void *data,struct wl_seat *seat,uint32_t caps){
 	(void)data;
 	if(caps & WL_SEAT_CAPABILITY_KEYBOARD){wl_keyboard_add_listener(wl_seat_get_keyboard(seat),&keyboard_listener,NULL);}
-	if(caps & WL_SEAT_CAPABILITY_TOUCH){wl_touch_add_listener(wl_seat_get_touch(seat),&touch_listener,NULL);}
+	if(caps & WL_SEAT_CAPABILITY_TOUCH){wl_touch_add_listener(wl_seat_get_touch(seat),&touch_listener,NULL);a.touchscreen=true;}
 }
 
 static void seat_name(void *data,struct wl_seat *seat,const char *name){(void)data;(void)seat;(void)name;}
