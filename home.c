@@ -23,6 +23,7 @@
 #define POP_ROW 44
 #define POP_W 200
 #define SLOT 84
+#define SLOT_MIN (ICON+8)
 #define PRESS_QUIET 200 /* a tap or the start of a swipe stays without long press feedback */
 enum{K_APP,K_CLOCK,K_TIME};
 enum{PA_HOME,PA_DOCK,PA_CLOSE,PA_WIDGETS,PA_REMOVE,PA_PAGE_ADD,PA_PAGE_DEL};
@@ -37,10 +38,10 @@ struct desk{
 	struct spring pop;int pop_n,pop_act[4],pop_arg[4],pop_focus;bool pop_off[4];const char *pop_label[4];float pop_x,pop_y,pop_w;
 	struct spring sheet;int want,sheet_focus,sheet_press;uint32_t sheet_at;float sheet_x0,sheet_y0;
 	bool baked;
-	float flip;char now[8],was[8],date_now[32],date_was[32],short_now[16],short_was[16];
+	float flip;char now[8],was[8],date_now[96],date_was[96],short_now[64],short_was[64];
 };
 
-static const struct{const char *name,*title;int kind;}widgets[]={{"clock","Flip clock",K_CLOCK},{"time","Clock",K_TIME}};
+static const struct{const char *name,*title;int kind;}widgets[]={{"clock",N_("Flip clock"),K_CLOCK},{"time",N_("Clock"),K_TIME}};
 #define NWIDGETS (int)(sizeof(widgets)/sizeof(*widgets))
 
 static int app_by_id(struct ui *u,const char *id){
@@ -56,7 +57,10 @@ static void grid(float *x,float *y,float *cw,float *ch,int *nc,int *nr){
 }
 #define GRID float gx,gy,cw,ch;int nc,nr;grid(&gx,&gy,&cw,&ch,&nc,&nr);(void)gx;(void)gy;(void)cw;(void)ch;(void)nc;(void)nr
 
-static int dock_max(void){int n=(ui_w-24)/SLOT;return n<3 ? 3 : n>DOCK_N ? DOCK_N : n;}
+/* the dock's slots narrow on a narrow screen, past SLOT_MIN its tiles shrink: a saved dock never loses an app */
+static float dock_slot(int n){return fminf(SLOT,(ui_w-40.f)/(n>0 ? n : 1));}
+static float dock_shrink(int n){return fminf(1,dock_slot(n)/SLOT_MIN);}
+static int dock_max(void){int n=(int)((ui_w-40)/SLOT_MIN);return n<3 ? 3 : n>DOCK_N ? DOCK_N : n;}
 static float dock_top(void){return ui_h-BOTTOM-DOCK_H;}
 
 static void widget_size(int kind,int *w,int *h){
@@ -154,7 +158,7 @@ static void dock_del(struct desk *d,int at){
 
 static void defaults(struct ui *u){
 	struct desk *d=u->desk;
-	const char *dock[]={"yamashell-phone","yamashell-messages",u->terminal>=0 ? u->apps[u->terminal].id : "","yamashell-camera","yamashell-settings"};
+	const char *dock[]={"yamashell-phone","yamashell-messages",u->terminal>=0 && dock_max()>=DOCK_N ? u->apps[u->terminal].id : "","yamashell-camera","yamashell-settings"};
 	for(int i=0;i<DOCK_N;i++){if(dock[i][0] && app_by_id(u,dock[i])>=0){dock_add(d,d->ndock,dock[i],ui_w/2.f);}}
 	struct desk_item c={.kind=K_CLOCK,.t=1};widget_size(K_CLOCK,&c.w,&c.h);d->it[d->n++]=c;
 }
@@ -248,9 +252,10 @@ static void clock_widget(struct ui *u,struct layer *l,float x,float y,float w,fl
 static void time_widget(struct ui *u,struct layer *l,float x,float y,float w,float h){
 	struct desk *d=u->desk;
 	float pw=w-16,ph=fminf(h-16,pw*.5f),px=x+8,py=y+(h-ph)/2;
-	rect(l,px,py,pw,ph,ph*.22f,(struct col){0,0,0,.42f},(struct col){0,0,0,.55f});
-	text(u,l,F_LIGHT,px+pw/2,py+ph*.62f,d->now,(int)(ph*.5f),white(1),1);
-	text(u,l,F_TEXT,px+pw/2,py+ph*.86f,d->short_now,(int)fmaxf(ph*.14f,12),white(.85f),1);
+	ry_target(u,l);
+	ry_veil(px,py,pw,ph,ph*.22f,.42f,.55f);
+	ry_display(px+pw/2,py+ph*.62f,d->now,(int)(ph*.5f),1,1);
+	ry_text(F_TEXT,px+pw/2,py+ph*.86f,d->short_now,(int)fmaxf(ph*.14f,12),C_WHITE,.85f,1);
 }
 
 static void widget(struct ui *u,struct layer *l,int kind,float x,float y,float w,float h){
@@ -258,17 +263,15 @@ static void widget(struct ui *u,struct layer *l,int kind,float x,float y,float w
 	else{time_widget(u,l,x,y,w,h);}
 }
 
-static void app_tile(struct ui *u,struct layer *l,int app,float cx,float y){
-	char name[96];
+static void app_tile(struct ui *u,struct layer *l,int app,float cx,float y,float w){
 	app_icon(u,l,cx-ICON/2.f,y+8,app);
-	fit_text(u,F_TEXT,u->apps[app].name,15,SLOT-6,name,sizeof(name));
-	text(u,l,F_TEXT,cx,y+8+ICON+28,name,15,white(1),1);
+	ry_target(u,l);ry_label_tint(RY_T_SUB,cx,y+8+ICON+28,w-6,u->apps[app].name,1,C_WHITE,1);
 }
 
 static void draw_item(struct ui *u,struct layer *l,const struct desk_item *t,float x,float y,float w,float h){
 	if(t->kind!=K_APP){widget(u,l,t->kind,x,y,w,h);return;}
 	int a=app_by_id(u,t->id);
-	if(a>=0){app_tile(u,l,a,x+w/2,y+(h-ICON-40)/2);}
+	if(a>=0){app_tile(u,l,a,x+w/2,y+(h-ICON-40)/2,SLOT);}
 }
 
 /* the landing: a spring into place with a little overshoot, the size settling down from the lifted one */
@@ -279,11 +282,11 @@ static void landing(float t,float *k,float *s){
 }
 
 static void dates(char *full,size_t n,char *shortened,size_t sn){
-	static const char *days[]={"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
-	static const char *months[]={"January","February","March","April","May","June","July","August","September","October","November","December"};
 	time_t now=time(NULL);struct tm tm;localtime_r(&now,&tm);
-	snprintf(full,n,"%s, %d %s",days[tm.tm_wday],tm.tm_mday,months[tm.tm_mon]);
-	snprintf(shortened,sn,"%.3s, %d %.3s",days[tm.tm_wday],tm.tm_mday,months[tm.tm_mon]);
+	/* TRANSLATORS: the home screen's date: weekday, day of the month, month ("Thursday, 10 December") */
+	snprintf(full,n,_("%1$s, %2$d %3$s"),i18n_weekday(tm.tm_wday,false),tm.tm_mday,i18n_month(tm.tm_mon));
+	/* TRANSLATORS: the short home screen date when the widget is narrow: short weekday, day of the month, short month ("Thu, 10 Dec") */
+	snprintf(shortened,sn,_("%1$s, %2$d %3$s"),i18n_weekday(tm.tm_wday,true),tm.tm_mday,i18n_month_short(tm.tm_mon));
 }
 
 static void draw_dock(struct ui *u,struct layer *l);
@@ -291,7 +294,7 @@ static bool dock_still(struct ui *u);
 
 void desk_build(struct ui *u,struct layer *home,struct layer *dock,const char *hm){
 	struct desk *d=u->desk;GRID;(void)dock;
-	char full[32],shortd[16];dates(full,sizeof(full),shortd,sizeof(shortd));
+	char full[96],shortd[64];dates(full,sizeof(full),shortd,sizeof(shortd));
 	if(strcmp(hm,d->now) || strcmp(full,d->date_now)){
 		if(d->now[0]){
 			memcpy(d->was,d->now,sizeof(d->was));memcpy(d->date_was,d->date_now,sizeof(d->date_was));memcpy(d->short_was,d->short_now,sizeof(d->short_was));d->flip=0;
@@ -310,12 +313,12 @@ void desk_build(struct ui *u,struct layer *home,struct layer *dock,const char *h
 		else{item(u,L_HOME,A_NONE,0,x,y,w,h);}
 		u->items[u->nitems-1].ref=i;
 	}
-	float bw=d->ndock*SLOT+16,bx=(ui_w-bw)/2,by=dock_top();
+	float sw=dock_slot(d->ndock),bw=d->ndock*sw+16,bx=(ui_w-bw)/2,by=dock_top();
 	u->dock[0]=bx;u->dock[1]=by;u->dock[2]=bw;u->dock[3]=DOCK_H;
 	for(int i=0;i<d->ndock;i++){
 		int a=app_by_id(u,d->dock[i]);
 		if(a<0){continue;}
-		item(u,L_DOCK,A_LAUNCH,a,bx+8+i*SLOT,by+2,SLOT,DOCK_H-4);u->items[u->nitems-1].ref=100+i;
+		item(u,L_DOCK,A_LAUNCH,a,bx+8+i*sw,by+2,sw,DOCK_H-4);u->items[u->nitems-1].ref=100+i;
 	}
 	d->baked=dock_still(u);
 	if(d->baked){draw_dock(u,dock);}
@@ -325,39 +328,35 @@ static void dock_layout(struct desk *d,int *gap,float *target_w){
 	*gap=-1;
 	if(d->dragging && d->tdock>=0 && d->tswap<0){*gap=d->tdock;}
 	int slots=d->ndock+(*gap>=0);
-	*target_w=(slots ? slots : 1)*SLOT+16;
+	*target_w=(slots ? slots : 1)*dock_slot(slots)+16;
 }
 
 static float dock_slot_x(struct desk *d,int i,int gap){
-	return (ui_w-d->dock_w)/2+8+(i+(gap>=0 && i>=gap)+.5f)*SLOT;
+	return (ui_w-d->dock_w)/2+8+(i+(gap>=0 && i>=gap)+.5f)*dock_slot(d->ndock+(gap>=0));
 }
 
 static void draw_dock(struct ui *u,struct layer *l){
 	struct desk *d=u->desk;
 	float by=dock_top(),bx=(ui_w-d->dock_w)/2;
-	if(d->ndock || d->dragging){rect(l,bx,by,d->dock_w,DOCK_H,18,(struct col){0,0,0,.38f},(struct col){0,0,0,.48f});}
+	if(d->ndock || d->dragging){ry_target(u,l);ry_veil(bx,by,d->dock_w,DOCK_H,18,.38f,.48f);}
+	int gap;float tw;dock_layout(d,&gap,&tw);
+	int slots=d->ndock+(gap>=0);float sw=dock_slot(slots),k0=dock_shrink(slots);
 	for(int i=0;i<d->ndock;i++){
 		int a=app_by_id(u,d->dock[i]);
 		if(a<0){continue;}
-		int from=l->n;
-		app_tile(u,l,a,d->dock_x[i],by+2);
-		if(d->dock_t[i]<1){float k,sc;landing(d->dock_t[i],&k,&sc);transform(l,from,d->dock_x[i],by+DOCK_H/2,sc,0);}
-		if(d->dragging && d->tswap==i){transform(l,from,d->dock_x[i],by+DOCK_H/2,.88f,0);}
+		int from=l->n;float sc=k0;
+		app_tile(u,l,a,d->dock_x[i],by+2,sw/k0);
+		if(d->dock_t[i]<1){float k;landing(d->dock_t[i],&k,&sc);sc*=k0;}
+		if(d->dragging && d->tswap==i){sc*=.88f;}
+		if(sc!=1){transform(l,from,d->dock_x[i],by+DOCK_H/2,sc,0);}
 	}
-	float py=ui_h-14,cur=u->page.x,total=0,ws[PAGES_MAX];int n=d->pages<PAGES_MAX ? d->pages : PAGES_MAX;
-	for(int p=0;p<n;p++){float near=clampf(1-fabsf(p-cur),0,1);ws[p]=6+12*near;total+=ws[p]+6;}
-	float px=ui_w/2.f-(total-6)/2;
-	for(int p=0;p<n;p++){
-		float near=clampf(1-fabsf(p-cur),0,1),a=.45f+.5f*near;
-		rect(l,px,py-3,ws[p],6,3,white(a),white(a));
-		px+=ws[p]+6;
-	}
+	ry_target(u,l);ry_dots(ui_w/2.f,ui_h-14,d->pages<PAGES_MAX ? d->pages : PAGES_MAX,u->page.x,6,1);
 }
 
 static void pop_open(struct ui *u,float x,float y){
 	struct desk *d=u->desk;
 	d->pop_w=POP_W;
-	for(int i=0;i<d->pop_n;i++){d->pop_w=fmaxf(d->pop_w,text_width(u,F_TEXT,d->pop_label[i],17)+40);}
+	ry_target(u,&u->dynamic);d->pop_w=fmaxf(d->pop_w,ry_menu_width(d->pop_label,d->pop_n));
 	x+=POP_W/2.f-d->pop_w/2;
 	d->pop_x=clampf(x,8,ui_w-d->pop_w-8);d->pop_y=clampf(y,STATUS+8,ui_h-8-d->pop_n*POP_ROW-16);
 	d->pop_focus=u->keys ? 0 : -1;spring_to(&d->pop,1);
@@ -375,8 +374,8 @@ static void item_menu(struct ui *u,int ref,float x,float y){
 	const char *id=ref>=100 ? d->dock[ref-100] : d->it[ref].kind==K_APP ? d->it[ref].id : NULL;
 	int a=id ? app_by_id(u,id) : -1;
 	d->pop_n=0;
-	pop_add(d,ref>=100 ? "Remove from quick launch" : "Remove from home",PA_REMOVE,ref,false);
-	if(a>=0 && app_running(&u->apps[a])){pop_add(d,"Close app",PA_CLOSE,a,false);}
+	pop_add(d,ref>=100 ? _("Remove from quick launch") : _("Remove from home"),PA_REMOVE,ref,false);
+	if(a>=0 && app_running(&u->apps[a])){pop_add(d,_("Close app"),PA_CLOSE,a,false);}
 	pop_open(u,x-POP_W/2,y+10);
 }
 
@@ -384,9 +383,9 @@ static void home_menu(struct ui *u,float x,float y){
 	struct desk *d=u->desk;GRID;
 	int page=(int)lroundf(u->page.to),col=(int)clampf(floorf((x-gx)/cw),0,63),row=(int)clampf(floorf((y-gy)/ch),0,63);
 	d->pop_n=0;
-	pop_add(d,"Widgets",PA_WIDGETS,page<<16|col<<8|row,false);
-	pop_add(d,"Add page",PA_PAGE_ADD,0,d->pages>=PAGES_MAX);
-	pop_add(d,"Remove page",PA_PAGE_DEL,page,d->pages<2 || !page_empty(d,page));
+	pop_add(d,_("Widgets"),PA_WIDGETS,page<<16|col<<8|row,false);
+	pop_add(d,_("Add page"),PA_PAGE_ADD,0,d->pages>=PAGES_MAX);
+	pop_add(d,_("Remove page"),PA_PAGE_DEL,page,d->pages<2 || !page_empty(d,page));
 	pop_open(u,x-POP_W/2,y+10);
 }
 
@@ -427,9 +426,9 @@ bool desk_hold(struct server *s,struct item *it,double x,double y){
 	if(it && it->layer==L_APPS && it->act==A_LAUNCH){
 		struct app *a=&u->apps[it->arg];
 		d->pop_n=0;
-		pop_add(d,"Add to home",PA_HOME,it->arg,false);
-		pop_add(d,"Add to quick launch",PA_DOCK,it->arg,d->ndock>=dock_max());
-		if(app_running(a)){pop_add(d,"Close app",PA_CLOSE,it->arg,false);}
+		pop_add(d,_("Add to home"),PA_HOME,it->arg,false);
+		pop_add(d,_("Add to quick launch"),PA_DOCK,it->arg,d->ndock>=dock_max());
+		if(app_running(a)){pop_add(d,_("Close app"),PA_CLOSE,it->arg,false);}
 		pop_open(u,(float)x-POP_W/2,(float)y+10);u->gesture=G_HELD;return true;
 	}
 	if(it && (it->layer==L_HOME || it->layer==L_DOCK) && it->ref>=0){
@@ -485,7 +484,7 @@ static void pop_act(struct server *s,int i){
 	case PA_REMOVE:
 		if(arg>=100){
 			int k=arg-100;
-			vanish(d,K_APP,d->dock[k],d->dock_x[k]-SLOT/2.f,dock_top()+2,SLOT,DOCK_H-4);dock_del(d,k);
+			float sw=dock_slot(d->ndock);vanish(d,K_APP,d->dock[k],d->dock_x[k]-sw/2,dock_top()+2,sw,DOCK_H-4);dock_del(d,k);
 		}else{
 			float x,y,w,h;item_rect(&d->it[arg],&x,&y,&w,&h);
 			vanish(d,d->it[arg].kind,d->it[arg].id,x-u->page.x*ui_w,y,w,h);d->it[arg]=d->it[--d->n];
@@ -502,8 +501,8 @@ static void target(struct ui *u){
 	if(d->drop_remove){return;}
 	if(d->drag.kind==K_APP && d->gy>=dock_top()-8){
 		float left=(ui_w-d->dock_w)/2+8;
-		if(d->ndock>=dock_max()){d->tswap=(int)clampf(floorf((d->gx-left)/SLOT),0,(float)(d->ndock-1));d->tdock=d->tswap;}
-		else{d->tdock=(int)clampf(floorf((d->gx-left)/SLOT+.5f),0,(float)d->ndock);}
+		if(d->ndock>=dock_max()){d->tswap=(int)clampf(floorf((d->gx-left)/dock_slot(d->ndock)),0,(float)(d->ndock-1));d->tdock=d->tswap;}
+		else{d->tdock=(int)clampf(floorf((d->gx-left)/dock_slot(d->ndock+1)+.5f),0,(float)d->ndock);}
 		return;
 	}
 	float x=d->gx-d->ox+cw/2,y=d->gy-d->oy+ch/2;
@@ -524,7 +523,7 @@ static void drag_at(struct ui *u,float *x,float *y){
 
 static void put_back(struct ui *u,struct desk_item t,float fx,float fy){
 	struct desk *d=u->desk;
-	if(d->from_dock>=0){dock_add(d,d->from_dock,t.id,fx-u->page.x*ui_w+SLOT/2.f);d->dock_t[d->from_dock]=0;return;}
+	if(d->from_dock>=0){dock_add(d,d->from_dock,t.id,fx-u->page.x*ui_w+dock_slot(d->ndock+1)/2);d->dock_t[d->from_dock]=0;return;}
 	t.page=d->orig.page;t.col=d->orig.col;t.row=d->orig.row;t.t=0;t.fx=fx;t.fy=fy;d->it[d->n++]=t;
 }
 
@@ -751,7 +750,7 @@ void desk_draw_under(struct ui *u,struct layer *l){
 	if(d->dragging && d->tpage>=0){
 		bool ok=cell_free(d,d->tpage,d->tcol,d->trow,d->drag.w,d->drag.h,-1);
 		float x=gx+d->tcol*cw+d->tpage*ui_w+off,y=gy+d->trow*ch;
-		rect(l,x+4,y+4,d->drag.w*cw-8,d->drag.h*ch-8,16,white(ok ? .18f : .06f),white(ok ? .18f : .06f));
+		ry_target(u,l);ry_fill(x+4,y+4,d->drag.w*cw-8,d->drag.h*ch-8,16,C_WHITE,C_WHITE,ok ? .18f : .06f);
 	}
 	if(!d->baked){draw_dock(u,l);}
 }
@@ -759,50 +758,51 @@ void desk_draw_under(struct ui *u,struct layer *l){
 static void pop_draw(struct ui *u,struct layer *l){
 	struct desk *d=u->desk;float a=clampf(d->pop.x,0,1);
 	if(a<=.01f){return;}
-	float x=d->pop_x,y=d->pop_y+(1-a)*8,h=d->pop_n*POP_ROW+16,pw=d->pop_w;int from=l->n;
-	rect(l,x,y+3,pw,h,16,(struct col){0,0,0,.25f*a},(struct col){0,0,0,.35f*a});
-	rect(l,x,y,pw,h,16,rgb(0x2c2c2c,a),rgb(0x222222,a));
-	for(int i=0;i<d->pop_n;i++){
-		float ry=y+8+i*POP_ROW;
-		if(i==d->pop_focus && u->keys){rect(l,x+6,ry,pw-12,POP_ROW,10,rgb(theme_select,.5f*a),rgb(theme_select2,.5f*a));}
-		text(u,l,F_TEXT,x+18,ry+POP_ROW/2.f+6,d->pop_label[i],17,white((d->pop_off[i] ? .4f : 1)*a),0);
-	}
-	transform(l,from,x+pw/2,y,.92f+.08f*a,0);
+	float x=d->pop_x,y=d->pop_y+(1-a)*8;int from=l->n;
+	ry_target(u,l);ry_menu(x,y,d->pop_w,POP_ROW,d->pop_label,d->pop_off,d->pop_n,u->keys ? d->pop_focus : -1,a);
+	transform(l,from,x+d->pop_w/2,y,.92f+.08f*a,0);
 }
 
 static void sheet_draw(struct ui *u,struct layer *l){
 	struct desk *d=u->desk;
 	if(d->sheet.x<=.001f){return;}
 	float y0=(1-d->sheet.x)*ui_h;
-	rect(l,0,y0,ui_w,ui_h*1.25f,0,(struct col){0,0,0,.94f},(struct col){0,0,0,.97f});
-	text(u,l,F_LIGHT,24,y0+STATUS+44,"Widgets",30,white(1),0);
-	icon(u,l,ui_w-34,y0+STATUS+30,0xe5cd,26,white(.85f));
+	ry_target(u,l);
+	ry_veil(0,y0,ui_w,ui_h*1.25f,0,.94f,.97f);
+	ry_label_fit(RY_T_HEADER,24,y0+STATUS+44,ui_w-90,_("Widgets"),0,1);
+	ry_icon(ui_w-34,y0+STATUS+30,0xe5cd,26,C_WHITE,.85f);
 	for(int k=0;k<NWIDGETS;k++){
 		float x,y,w,h;sheet_card(u,k,&x,&y,&w,&h);
-		bool focus=u->keys && k==d->sheet_focus;
-		rect(l,x,y,w,h,16,rgb(focus ? theme_select : 0x262626,1),rgb(focus ? theme_select2 : 0x1c1c1c,1));
+		ry_target(u,l);
+		if(u->keys && k==d->sheet_focus){ry_ring(x,y,w,h,18,1);}
+		ry_card(x,y,w,h,1);
+		/* the preview sits on a wallpaper-like tile */
 		float pw=w-16,ph=h-54;
-		rect(l,x+8,y+8,pw,ph,12,rgb(0x3d3a6b,1),rgb(0x2a2650,1));
+		ry_fill(x+8,y+8,pw,ph,12,0x3d3a6b,0x2a2650,1);
 		int wc,wr;widget_size(widgets[k].kind,&wc,&wr);
 		widget(u,l,widgets[k].kind,x+8,y+8,pw,ph);
 		char sz[32];snprintf(sz,sizeof(sz),"%d \xc3\x97 %d",wc,wr);
-		text(u,l,F_TEXT,x+14,y+h-16,widgets[k].title,17,white(1),0);
-		text(u,l,F_TEXT,x+w-14,y+h-16,sz,15,white(.6f),2);
-		if(k==d->sheet_press){rect(l,x,y,w,h,16,white(.08f),white(.08f));}
+		ry_target(u,l);
+		float sw=ry_label_width(RY_T_SUB,sz);
+		ry_label_fit(RY_T_BUTTON,x+14,y+h-16,w-sw-40,_(widgets[k].title),0,1);
+		ry_label(RY_T_SUB,x+w-14,y+h-16,sz,2,1);
+		if(k==d->sheet_press){ry_fill(x,y,w,h,18,C_WHITE,C_WHITE,.08f);}
 	}
-	text(u,l,F_TEXT,ui_w/2.f,ui_h-20+y0,"Tap to add, hold to place it yourself",15,white(.55f),1);
+	ry_label_fit(RY_T_SUB,ui_w/2.f,ui_h-20+y0,ui_w-32,_("Tap to add, hold to place it yourself"),1,.85f);
 }
 
 static void remove_bar(struct ui *u,struct layer *l){
 	struct desk *d=u->desk;float b=clampf(d->rbar.x,0,1.2f),hot=clampf(d->rhot.x,0,1.2f);
 	if(b<=.01f){return;}
 	float h=REMOVE_H+10*hot,y=STATUS-(1-b)*(h+STATUS);
-	struct col c0={(.08f+.7f*hot)*.8f,.04f,.04f,.8f},c1={(.05f+.55f*hot)*.65f,.02f,.02f,.65f};
-	rect(l,0,y,ui_w,h,0,c0,c1);
+	/* dark red that glows as an item hovers over it */
+	uint32_t top=(uint32_t)lroundf(255*(.08f+.7f*hot))<<16|0x0a0a,bottom=(uint32_t)lroundf(255*(.05f+.55f*hot))<<16|0x0505;
+	ry_target(u,l);
+	ry_fill(0,y,ui_w,h,0,top,bottom,.72f);
 	int from=l->n;float cx=ui_w/2.f-48,cy=y+h/2;
-	icon(u,l,cx,cy,hot>.5f ? 0xe92b : 0xe872,22,white(1));
+	ry_icon(cx,cy,hot>.5f ? 0xe92b : 0xe872,22,C_WHITE,1);
 	transform(l,from,cx,cy,1+.3f*hot+.5f*d->gulp.x,d->dragging && hot>.05f ? 14*sinf(milliseconds()/45.f)*hot : 0);
-	text(u,l,F_TEXT,cx+20,cy+6,"Remove",17+(int)(2*hot),white(1),0);
+	ry_text(F_TEXT,cx+20,cy+6,_("Remove"),17+(int)(2*hot),C_WHITE,1,0);
 }
 
 static void gone_draw(struct ui *u,struct layer *l){
@@ -829,7 +829,7 @@ static void press_ring(struct ui *u,struct layer *l){
 	for(int i=0;i<8;i++){
 		float on=clampf(p*8-i,0,1),a=i*.785f+spin;
 		if(on<=0){continue;}
-		rect(l,(float)u->x0+cosf(a)*r-3,(float)u->y0+sinf(a)*r-3,6,6,3,white(.85f*on),white(.85f*on));
+		ry_target(u,l);ry_fill((float)u->x0+cosf(a)*r-3,(float)u->y0+sinf(a)*r-3,6,6,3,C_WHITE,C_WHITE,.85f*on);
 	}
 }
 
@@ -841,7 +841,7 @@ void desk_draw_over(struct ui *u,struct layer *l){
 		GRID;
 		float s=1+.12f*d->lift.x,w=d->drag.w*cw,h=d->drag.h*ch,x=d->gx-d->ox*s,y=d->gy-d->oy*s;
 		int from=l->n;
-		if(d->drag.kind==K_APP){float is=ICON*s;rect(l,x+(w*s-is)/2+3,y+(h*s-(ICON+40)*s)/2+8*s+10,is,is,16,(struct col){0,0,0,.25f*d->lift.x},(struct col){0,0,0,.25f*d->lift.x});}
+		if(d->drag.kind==K_APP){float is=ICON*s;ry_target(u,l);ry_veil(x+(w*s-is)/2+3,y+(h*s-(ICON+40)*s)/2+8*s+10,is,is,16,.25f*d->lift.x,.25f*d->lift.x);}
 		int body=l->n;
 		draw_item(u,l,&d->drag,x,y,w,h);
 		transform(l,body,x,y,s,0);
