@@ -6,6 +6,8 @@
 
 void dev_open(void);
 void dev_close(void);
-void dev_draw(float ox,float top);
+/* the least height for w, the page scrolls when the screen is shorter */
+float dev_height(float w);
+void dev_draw(float x,float y,float w,float h);
 bool dev_step(float dt);
 #endif

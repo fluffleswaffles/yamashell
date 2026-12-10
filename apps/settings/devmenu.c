@@ -8,6 +8,7 @@
 #include <time.h>
 #include "app.h"
 #include "sensors.h"
+#include "i18n.h"
 #include "devmenu.h"
 
 #define POLL_MS 60
@@ -15,6 +16,11 @@
 #define PROX_FULL 255
 #define LUX_WHITE 1000.f
 #define G 9.80665f
+#define PAD 16
+#define GAP 12
+#define PANEL 82
+#define TILT 220
+#define LEFT 228
 
 struct reading{bool ok[S_COUNT],over[S_COUNT];float v[S_COUNT][3];};
 static struct reading got;
@@ -77,13 +83,7 @@ bool dev_step(float dt){
 	return true;
 }
 
-static void card(float x,float y,float w,float h,const char *title,uint32_t cp){
-	fill(x,y,w,h,14,C_TILE,C_TILE2,.6f);
-	icon(x+22,y+22,cp,20,C_WHITE,.8f);
-	text(F_TEXT,x+40,y+28,title,16,C_WHITE,.8f,0);
-}
-
-static void missing(float x,float y,float w,float h){text(F_TEXT,x+w/2,y+h/2+12,"Not found",16,C_WHITE,.5f,1);}
+static void missing(float x,float y,float w,float h){ry_label_fit(RY_T_BODY,x+w/2,y+h/2+12,w-16,_("Not found"),1,.67f);}
 
 static float dot3(const float *a,const float *b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 
@@ -121,71 +121,68 @@ static void draw_box(float cx,float cy,float size){
 			float y=b*ce-c*se,depth=c*ce+b*se,k=4/(4-depth);
 			float px=cx+a*size*k,py=cy-y*size*k,rad=(front ? 2.6f : 2.f)*k,alpha=clampf(.55f+depth*.45f,.25f,1);
 			uint32_t col=glass ? C_ACCENT : front ? 0xdddddd : 0x9a9a9a;
-			fill(px-rad,py-rad,2*rad,2*rad,rad,col,col,alpha);
+			ry_fill(px-rad,py-rad,2*rad,2*rad,rad,col,col,alpha);
 		}
 	}
 }
 
-void dev_draw(float ox,float top){
+/* the tilt box at the left and the three sensors beside it, or under it on a narrow screen */
+static bool wide(float w){return w-2*PAD-GAP>=2*200;}
+float dev_height(float w){return wide(w) ? 3*PANEL+2*GAP+PAD : TILT+3*(PANEL+GAP)+PAD;}
+
+void dev_draw(float ox,float top,float w,float hh){
 	struct reading r;char buf[64];
 	pthread_mutex_lock(&lock);r=got;pthread_mutex_unlock(&lock);
-	float pad=16,gap=12,lw=228,x=ox+pad,y=top,h=app_h-top-pad,rx=x+lw+gap,rw=app_w-pad-lw-gap-pad,ch=(h-2*gap)/3;
+	float x=ox+PAD,y=top,lw,h,rx,rw,ch,ry;
+	if(wide(w)){lw=fminf(LEFT,(w-2*PAD-GAP)/2);h=hh-PAD;rx=x+lw+GAP;rw=w-2*PAD-lw-GAP;ch=(h-2*GAP)/3;ry=y;}
+	else{lw=w-2*PAD;h=hh-PAD-3*(PANEL+GAP);rx=x;rw=lw;ch=PANEL;ry=y+h+GAP;}
 
 	/* tilt: the box */
-	card(x,y,lw,h,"Accelerometer",0xe1c1);
+	ry_panel(x,y,lw,h,0xe1c1,_("Accelerometer"),NULL,0);
 	if(running && r.ok[S_ACCEL]){
 		const float *a=r.v[S_ACCEL];
 		draw_box(x+lw/2,y+h/2+4,56);
-		snprintf(buf,sizeof(buf),"%.1f  %.1f  %.1f m/s\xc2\xb2",a[0],a[1],a[2]);
-		text(F_TEXT,x+lw/2,y+h-14,buf,14,C_WHITE,.75f,1);
-		float g=sqrtf(dot3(a,a))/G;
-		snprintf(buf,sizeof(buf),"%.2f g",g);
-		text(F_TEXT,x+lw-14,y+28,buf,14,C_WHITE,.6f,2);
+		snprintf(buf,sizeof(buf),"%.1f  %.1f  %.1f m/s\xc2\xb2  \xc2\xb7  %.2f g",a[0],a[1],a[2],sqrtf(dot3(a,a))/G);
+		ry_label_fit(RY_T_CAPTION,x+lw/2,y+h-14,lw-16,buf,1,1);
 	}
 	else{missing(x,y,lw,h);}
 
-	card(rx,y,rw,ch,"Proximity",0xe8f4);
 	if(running && r.ok[S_PROX]){
 		int raw=(int)r.v[S_PROX][0];bool near=r.v[S_PROX][1]>0;
-		float bw=rw-28,bx=rx+14,by=y+ch-18;
+		float bw=rw-28,bx=rx+14,by=ry+ch-12;
 		snprintf(buf,sizeof(buf),"%d",raw);
-		text(F_LIGHT,rx+14,y+60,buf,26,C_WHITE,1,0);
+		ry_panel(rx,ry,rw,ch,0xe8f4,_("Proximity"),buf,0);
 		int s=raw-(base<0 ? 0 : base);
 		if(s<4){snprintf(buf,sizeof(buf),"> 10 cm");}
 		else{snprintf(buf,sizeof(buf),"\xe2\x89\x88 %.0f cm",fminf(10,sqrtf((PROX_FULL-(float)base)/s)));}
-		text(F_TEXT,rx+rw-14,y+46,buf,16,C_WHITE,.9f,2);
-		text(F_TEXT,rx+rw-14,y+64,near ? "Near" : "Far",13,near ? C_ACCENT : C_WHITE,near ? 1 : .55f,2);
-		fill(bx,by,bw,5,2.5f,C_TRACK,C_TRACK,1);
-		fill(bx,by,bw*clampf(raw/255.f,0,1),5,2.5f,C_ACCENT,C_ACCENT2,1);
-		if(base>0){fill(bx+bw*base/255.f-1,by-4,2,13,1,C_WHITE,C_WHITE,.7f);}
+		ry_label(RY_T_TAB,rx+rw-14,ry+46,buf,2,.9f);
+		ry_label_tint(RY_T_SMALL,rx+rw-14,ry+64,0,near ? _("Near") : _("Far"),2,near ? C_ACCENT : 0,1);
+		ry_meter(bx,by,bw,raw/255.f,base>0 ? base/255.f : -1,1);
 	}
-	else{missing(rx,y,rw,ch);}
+	else{ry_panel(rx,ry,rw,ch,0xe8f4,_("Proximity"),NULL,0);missing(rx,ry,rw,ch);}
 
-	float ly=y+ch+gap;
+	float ly=ry+ch+GAP;
 	if(running && r.ok[S_LIGHT]){
 		int lx=(int)r.v[S_LIGHT][0];
 		float g=clampf(log10f(lx+1.f)/log10f(LUX_WHITE+1),0,1);
-		uint32_t c=(uint32_t)lroundf(g*255)*0x010101,ink=g>.55f ? 0x111111 : C_WHITE;
-		fill(rx,ly,rw,ch,14,c,c,1);
-		icon(rx+22,ly+22,0xe430,20,ink,.8f);
-		text(F_TEXT,rx+40,ly+28,"Light",16,ink,.8f,0);
+		/* the panel is as bright as the light it measures */
 		snprintf(buf,sizeof(buf),"%d lux",lx);
-		text(F_LIGHT,rx+14,ly+60,buf,26,ink,1,0);
+		ry_panel(rx,ly,rw,ch,0xe430,_("Light"),buf,(uint32_t)lroundf(fmaxf(g,.01f)*255)*0x010101);
 	}
-	else{card(rx,ly,rw,ch,"Light",0xe430);missing(rx,ly,rw,ch);}
+	else{ry_panel(rx,ly,rw,ch,0xe430,_("Light"),NULL,0);missing(rx,ly,rw,ch);}
 
-	float my=ly+ch+gap;
-	card(rx,my,rw,ch,"Magnetometer",0xe87a);
+	float my=ly+ch+GAP;
+	ry_panel(rx,my,rw,ch,0xe87a,_("Magnetometer"),NULL,0);
 	if(running && r.ok[S_MAGN]){
 		const float *m=r.v[S_MAGN];
 		snprintf(buf,sizeof(buf),"%.0f  %.0f  %.0f",m[0],m[1],m[2]);
-		text(F_TEXT,rx+14,my+54,buf,17,C_WHITE,1,0);
-		snprintf(buf,sizeof(buf),"|B| %.0f \xc2\xb5T, not calibrated",sqrtf(dot3(m,m)));
-		text(F_TEXT,rx+14,my+74,buf,13,C_WHITE,.6f,0);
+		ry_label_fit(RY_T_BUTTON,rx+14,my+54,rw-28,buf,0,1);
+		snprintf(buf,sizeof(buf),_("|B| %.0f \xc2\xb5T, not calibrated"),sqrtf(dot3(m,m)));
+		ry_label_fit(RY_T_SMALL,rx+14,my+74,rw-28,buf,0,1.1f);
 	}
 	else if(running && r.over[S_MAGN]){
-		text(F_TEXT,rx+14,my+54,"Overloaded",17,0xff8a65,1,0);
-		text(F_TEXT,rx+14,my+74,"Too strong a field, a magnet nearby?",13,C_WHITE,.6f,0);
+		ry_label_tint(RY_T_BUTTON,rx+14,my+54,rw-28,_("Overloaded"),0,C_ERROR,1);
+		ry_label_fit(RY_T_SMALL,rx+14,my+74,rw-28,_("Too strong a field, a magnet nearby?"),0,1.1f);
 	}
 	else{missing(rx,my,rw,ch);}
 }
