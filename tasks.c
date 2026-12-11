@@ -79,7 +79,7 @@ void close_windows(struct server *s,pid_t pid){
 static const char *task_name(struct ui *u,struct surface *v){
 	pid_t pid=window_pid(v);
 	for(int i=0;i<u->napps;i++){if(u->apps[i].pid==pid){return u->apps[i].name;}}
-	return "Window";
+	return _("Window");
 }
 
 /* the card flies up first, the app is asked to close once it is off screen */
@@ -129,21 +129,21 @@ void tasks_step(struct server *s,float dt){
 void draw_tasks(struct server *s){
 	struct ui *u=s->ui;struct layer *l=&u->taskl;struct surface *list[MAX_TASKS];
 	int n=task_list(s,list);
-	char name[96];
 	if(u->task_focus>=n){u->task_focus=n>0 ? n-1 : 0;spring_to(&u->task_pos,(float)u->task_focus);}
 	l->n=0;
 	float off=(1-u->tasks.x)*ui_h;
-	rect(l,0,off,ui_w,ui_h*1.25f,0,(struct col){0,0,0,.92f},(struct col){0,0,0,.96f});
-	if(!n){text(u,l,F_TEXT,ui_w/2.f,off+ui_h/2.f,"No running apps",18,white(.7f),1);}
+	ry_target(u,l);
+	ry_veil(0,off,ui_w,ui_h*1.25f,0,.92f,.96f);
+	if(!n){ry_label_fit(RY_T_LEAD,ui_w/2.f,off+ui_h/2.f,ui_w-32,_("No running apps"),1,1.15f);}
 	int top=u->fly_i>=0 ? u->fly_i : u->task_lift;
 	for(int pass=0;pass<2;pass++){
 		for(int i=0;i<n;i++){
 			if((i==top)!=pass){continue;}
 			float x,y,w,h,a=card_alpha(u,i);card(u,i,&x,&y,&w,&h);
-			if(u->keys && i==u->task_focus){rect(l,x-5,y-5,w+10,h+10,14,rgb(theme_accent,.9f*a),rgb(theme_accent2,.9f*a));}
-			rect(l,x-1,y-1,w+2,h+2,10,white(.25f*a),white(.25f*a));
-			fit_text(u,F_TEXT,task_name(u,list[i]),16,w,name,sizeof(name));
-			text(u,l,F_TEXT,x+w/2,y-12,name,16,white(.9f*a),1);
+			ry_target(u,l);
+			if(u->keys && i==u->task_focus){ry_fill(x-5,y-5,w+10,h+10,14,C_ACCENT,C_ACCENT2,.9f*a);}
+			ry_fill(x-1,y-1,w+2,h+2,10,C_WHITE,C_WHITE,.25f*a);
+			ry_label_tint(RY_T_TAB,x+w/2,y-12,w,task_name(u,list[i]),1,C_WHITE,.9f*a);
 		}
 		ui_atlas_upload(u);draw_dynamic(u,l);l->n=0;
 		end(s);

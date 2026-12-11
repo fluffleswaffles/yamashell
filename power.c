@@ -15,12 +15,14 @@
 #include "config.h"
 
 #define POWER_HOLD_MS 2000
+#define LOCK_OFF_MS 10000
+#define DOUBLE_TAP_MS 400
 
 struct power{
 	struct server *server;
 	struct wl_event_source *timer, *hold;
 	const char *screen, *keyboard;
-	uint32_t activity, key_activity, dim_ms, off_ms, key_ms;
+	uint32_t activity, key_activity, dim_ms, off_ms, key_ms, tapped;
 	unsigned char swallowed[KEY_MAX+1];
 	unsigned touch_mask;
 	int brightness, key_brightness, screen_value, key_value;
@@ -65,12 +67,17 @@ static uint32_t setting_ms(const char *env,const char *key,unsigned def){
 	return timeout_ms(env,def);
 }
 
+/* woken onto the lock screen (a key in a pocket), it goes dark again soon */
+static uint32_t off_ms(struct power *p){
+	return ui_lock_shown(p->server) && (!p->off_ms || p->off_ms>LOCK_OFF_MS) ? LOCK_OFF_MS : p->off_ms;
+}
+
 static void arm(struct power *p){
-	uint32_t now=milliseconds(), delay=0, elapsed=now-p->activity;
+	uint32_t now=milliseconds(), delay=0, elapsed=now-p->activity, off=off_ms(p);
 	if(!p->asleep && !p->aod){
 		if(!p->dimmed && p->dim_ms && elapsed<p->dim_ms){delay=p->dim_ms-elapsed;}
-		if(p->off_ms){
-			uint32_t next=elapsed<p->off_ms ? p->off_ms-elapsed : 1000;
+		if(off){
+			uint32_t next=elapsed<off ? off-elapsed : 1000;
 			if(!delay || next<delay){delay=next;}
 		}
 	}
@@ -83,6 +90,7 @@ static void arm(struct power *p){
 }
 
 bool power_asleep(struct server *s){return s->power && s->power->asleep;}
+void power_locked(struct server *s){if(s->power){arm(s->power);}}
 
 /* the shade and settings sliders write the backlight too, pick their value up before dimming */
 static void sync_brightness(struct power *p){
@@ -137,7 +145,8 @@ static int tick(void *data){
 	if(s->npressed || s->ntouches || p->touch_mask){p->activity=now;elapsed=0;}
 	sync_brightness(p);
 	bool idle=!p->asleep && !p->aod && !p->near;
-	if(idle && p->off_ms && elapsed>=p->off_ms){power_sleep(s);}
+	uint32_t off=off_ms(p);
+	if(idle && off && elapsed>=off){power_sleep(s);}
 	else if(idle && !p->dimmed && p->dim_ms && elapsed>=p->dim_ms){p->dimmed=write_value(p->screen, dim_value(p), &p->screen_value);}
 	if(p->key_ms && now-p->key_activity>=p->key_ms){write_value(p->keyboard, 0, &p->key_value);}
 	arm(p);
@@ -208,10 +217,16 @@ bool power_touch(struct server *s, int id, int state){
 	struct power *p=s->power;
 	if(!p || id<0 || id>=16){return false;}
 	if(p->near && !p->asleep){return true;} /* the cheek on the touchscreen */
-	unsigned bit=1u<<id;
-	if(state==1 && (p->asleep || p->aod || p->touch_mask)){p->touch_mask|=bit;}
+	unsigned bit=1u<<id;bool off=p->asleep || p->aod;
+	if(state==1 && (off || p->touch_mask)){p->touch_mask|=bit;}
 	bool consume=p->touch_mask&bit;
-	if(state){wake(p);}
+	/* a dark screen wakes on a double tap, a touch in a pocket leaves it dark */
+	if(state==1 && off){
+		uint32_t now=milliseconds();
+		if(p->tapped && now-p->tapped<DOUBLE_TAP_MS){p->tapped=0;wake(p);}
+		else{p->tapped=now;}
+	}
+	else if(state && !off){wake(p);}
 	if(!state){p->touch_mask&=~bit;}
 	return consume;
 }

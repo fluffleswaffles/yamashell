@@ -13,7 +13,6 @@
 #define PM_KNOB 88
 #define PM_CANCEL 84
 #define PM_GAP 14
-#define PM_FONT 26
 #define PM_RETURN 150
 #define PM_PULL .12f /* rubber band */
 #define PM_DONE .9f
@@ -21,8 +20,8 @@
 #define PM_GO_MS 150
 
 static const struct{const char *label,*busy;uint32_t icon,colour;int sig;}entries[PM_ENTRIES]={
-	{"Slide to power off","Powering off",0xe8ac,0xe53935,SIGUSR2},
-	{"Slide to restart","Restarting",0xe5d5,0,SIGTERM},
+	{N_("Slide to power off"),N_("Powering off"),0xe8ac,0xe53935,SIGUSR2},
+	{N_("Slide to restart"),N_("Restarting"),0xe5d5,0,SIGTERM},
 };
 #define PM_CANCEL_ROW PM_ENTRIES
 
@@ -43,7 +42,6 @@ static uint32_t entry_colour(int i){return entries[i].colour ? entries[i].colour
 static float pull(float raw){return raw<=0 ? 0 : clampf(raw*(1-PM_PULL*raw),0,1);}
 static float unpull(float t){return t<=0 ? 0 : (1-sqrtf(1-4*PM_PULL*fminf(t,1)))/(2*PM_PULL);}
 
-static float knob_x(float tx,float tw,float t){return tx+(PM_TRACK-PM_KNOB)/2.f+clampf(t,0,1)*(tw-PM_TRACK);}
 
 void ui_power_menu(struct server *s,bool on){
 	struct ui *u=s->ui;
@@ -153,27 +151,18 @@ bool pmenu_moving(struct ui *u){
 void pmenu_draw(struct ui *u,struct layer *dyn){
 	float px,py,pw,ph,x,y,w,h,a=clampf(u->pmenu.x,0,1);
 	if(u->pmenu.x<=.01f){return;}
-	rect(dyn,0,0,ui_w,ui_h,0,(struct col){0,0,0,.6f*a},(struct col){0,0,0,.6f*a});
+	ry_target(u,dyn);
+	ry_veil(0,0,ui_w,ui_h,0,.6f*a,.6f*a);
 	panel(u,&px,&py,&pw,&ph);
-	rect(dyn,px,py,pw,ph,24,rgb(0x333333,.97f*a),rgb(0x1a1a1a,.97f*a));
+	ry_card(px,py,pw,ph,a);
 	for(int i=0;i<PM_ENTRIES;i++){
 		float t=clampf(u->pmenu_knob[i].x,0,1);
 		row(u,i,&x,&y,&w,&h);
-		float lit=i==u->pmenu_focus ? .1f : 0;
-		rect(dyn,x,y,w,h,h/2,white((.12f+lit)*a),white((.08f+lit)*a));
-		float kx=knob_x(x,w,t),ky=y+(PM_TRACK-PM_KNOB)/2.f;
-		if(t>0){rect(dyn,x,y,kx+PM_KNOB+(PM_TRACK-PM_KNOB)/2.f-x,h,h/2,rgb(entry_colour(i),.5f*a),rgb(entry_colour(i),.35f*a));}
-		const char *label=u->pmenu_busy==i ? entries[i].busy : entries[i].label;
-		float la=u->pmenu_busy==i ? a : a*(1-clampf(t*2,0,1));
-		if(la>0){text(u,dyn,F_TEXT,x+PM_TRACK+(w-PM_TRACK)/2,y+h/2+9,label,PM_FONT,white(la*.9f),1);}
-		rect(dyn,kx,ky,PM_KNOB,PM_KNOB,PM_KNOB/2.f,rgb(entry_colour(i),a),rgb(entry_colour(i),a));
-		icon(u,dyn,kx+PM_KNOB/2.f,ky+PM_KNOB/2.f,entries[i].icon,44,white(a));
+		const char *label=u->pmenu_busy==i ? _(entries[i].busy) : _(entries[i].label);
+		ry_slide(x,y,w,h,entries[i].icon,label,entry_colour(i),t,i==u->pmenu_focus ? .1f : 0,u->pmenu_busy==i ? a : a*(1-clampf(t*2,0,1)),a);
 	}
 	row(u,PM_CANCEL_ROW,&x,&y,&w,&h);
-	if(u->pmenu_focus==PM_CANCEL_ROW){rect(dyn,x,y,w,h,h/2,rgb(theme_accent,a),rgb(theme_accent2,a));}
-	else{rect(dyn,x,y,w,h,h/2,white(.12f*a),white(.08f*a));}
-	icon(u,dyn,x+w/2-62,y+h/2,0xe5cd,34,white(a));
-	text(u,dyn,F_TEXT,x+w/2-36,y+h/2+9,"Cancel",PM_FONT+2,white(a),0);
+	ry_button(x,y,w,h,0xe5cd,_("Cancel"),u->pmenu_focus==PM_CANCEL_ROW ? B_ACCENT : B_TILE,false,false,a);
 }
 
 void pmenu_init(struct server *s){

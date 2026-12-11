@@ -13,8 +13,6 @@
 #define K_OK 11
 #define TRIES 5
 #define WAIT_MS 30000
-#define PAD_W 84
-#define PAD_H 56
 #define PAD_GAP 10
 
 struct pin{
@@ -35,8 +33,13 @@ void ui_lock(struct server *s){
 	if(!u){return;}
 	u->locked=true;u->dirty=true;
 	desk_cancel(u);
+	/* the shade's layers would show over the lock screen */
+	if(u->tile_edit.x>0){tiles_edit(s,false);}
+	u->shade=u->tile_edit=(struct spring){0,0,0};
+	if(u->gesture!=G_NONE && u->gesture!=G_LOCK){u->gesture=G_NONE;}
 	u->lock=(struct spring){1,0,1};
 	u->charge.x=0;
+	power_locked(s);
 	struct pin *p=u->pin;
 	if(!p){schedule_repaint(s,true);return;}
 	char v[8];
@@ -65,6 +68,7 @@ void ui_unlock(struct server *s){
 }
 
 bool ui_locked(struct server *s){return s->ui && s->ui->locked;}
+bool ui_lock_shown(struct server *s){struct ui *u=s->ui;return u && u->locked && !u->call_shown && !u->alarm_shown;}
 
 void ui_aod(struct server *s,bool on){
 	struct ui *u=s->ui;
@@ -160,19 +164,20 @@ static float field_x(struct ui *u){return wide(u) ? ui_w*.27f : ui_w/2.f;}
 static bool key_box(struct ui *u,int k,float *x,float *y,float *w,float *h){
 	if(!u->pin->keypad){
 		if(k!=K_BACK && k!=K_OK){return false;}
-		*w=PAD_W;*h=PAD_H;*x=field_x(u)+(k==K_BACK ? -PAD_W-PAD_GAP/2.f : PAD_GAP/2.f);*y=field_y(u)+70;
+		*w=RY_KEY_W;*h=RY_KEY_H;*x=field_x(u)+(k==K_BACK ? -RY_KEY_W-PAD_GAP/2.f : PAD_GAP/2.f);*y=field_y(u)+70;
 		return true;
 	}
-	/* a fixed size block, centered in the space it gets */
-	float l,t,r,b;
-	if(wide(u)){l=ui_w*.52f;r=ui_w-16;t=STATUS+16;b=ui_h-16;}
-	else{l=16;r=ui_w-16;t=field_y(u)+60;b=ui_h-30;}
-	float kh=fminf(PAD_H,((b-t)-3*PAD_GAP)/4),bw=3*PAD_W+2*PAD_GAP,bh=4*kh+3*PAD_GAP;
-	*w=PAD_W;*h=kh;*x=l+((r-l)-bw)/2+(k%3)*(PAD_W+PAD_GAP);*y=t+((b-t)-bh)/2+(k/3)*(kh+PAD_GAP);
+	struct ry_pad p;
+	if(wide(u)){ry_pad_place(&p,ui_w*.52f,STATUS+16,ui_w-16,ui_h-16);}
+	else{ry_pad_place(&p,16,field_y(u)+60,ui_w-16,ui_h-30);}
+	ry_pad_box(&p,k,x,y,w,h);
 	return true;
 }
 
 static const char *key_label(int k){static const char *const d[]={"1","2","3","4","5","6","7","8","9","","0",""};return d[k];}
+static void key_draw(int k,float x,float y,float w,float h,bool down,bool focused){
+	ry_key(x,y,w,h,key_label(k),NULL,k==K_BACK ? 0xe14a : k==K_OK ? 0xe5ca : 0,k==K_OK ? B_ACCENT : B_TILE,down,focused,1);
+}
 
 static int key_at(struct ui *u,double x,double y){
 	for(int k=0;k<12;k++){float kx,ky,kw,kh;if(key_box(u,k,&kx,&ky,&kw,&kh) && x>=kx-4 && x<kx+kw+4 && y>=ky-4 && y<ky+kh+4){return k;}}
@@ -236,33 +241,28 @@ bool lock_key(struct server *s,uint32_t key,uint32_t state){
 }
 
 static void aod_build(struct ui *u,struct layer *l,const char *hm,const char *date,int minute){
-	rect(l,0,-ui_h*.25f,ui_w,ui_h*1.25f,0,(struct col){0,0,0,1},(struct col){0,0,0,1});
+	ry_target(u,l);
+	ry_fill(0,-ui_h*.25f,ui_w,ui_h*1.25f,0,0,0,1);
+	/* the clock wanders a little each minute: no pixel stays lit for long */
 	float dx=(minute%5-2)*6.f,dy=(minute/5%3-1)*6.f,cx=ui_w/2.f+dx,base=ui_h*.4f+dy;
-	text(u,l,F_LIGHT,cx,base,hm,(ui_w<ui_h ? ui_w : ui_h)/6,white(.6f),1);
-	text(u,l,F_TEXT,cx,base+30,date,16,white(.45f),1);
+	ry_display(cx,base,hm,(ui_w<ui_h ? ui_w : ui_h)/6,1,.6f);
+	ry_label_fit(RY_T_TAB,cx,base+30,ui_w-40,date,1,.45f);
 	if(u->st.charger && u->st.pct>=0){
 		char buf[16];snprintf(buf,sizeof(buf),"%d%%",u->st.pct);
-		icon(u,l,cx-16,base+60,I_CHARGING,16,white(.45f));
-		text(u,l,F_TEXT,cx-6,base+66,buf,15,white(.45f),0);
+		ry_icon(cx-16,base+60,I_CHARGING,16,C_WHITE,.45f);
+		ry_label(RY_T_SUB,cx-6,base+66,buf,0,.7f);
 	}
 	u->charge=(struct spring){0,0,0};
 }
 
 static void pane_build(struct ui *u,struct layer *l){
-	struct pin *p=u->pin;
-	icon(u,l,field_x(u),field_y(u)-104,0xe897,26,white(.8f));
-	text(u,l,F_LIGHT,field_x(u),field_y(u)-58,p->kind==LOCK_PIN ? "Enter PIN" : "Enter password",26,white(1),1);
-	for(int k=0;k<12;k++){
-		float x,y,w,h;
-		if(!key_box(u,k,&x,&y,&w,&h)){continue;}
-		if(k==K_OK){rect(l,x,y,w,h,10,rgb(theme_accent,1),rgb(theme_accent2,1));}
-		else{rect(l,x,y,w,h,10,rgb(0x484848,1),rgb(0x1f1f1f,1));}
-		if(k==K_BACK){icon(u,l,x+w/2,y+h/2,0xe14a,24,white(.9f));}
-		else if(k==K_OK){icon(u,l,x+w/2,y+h/2,0xe5ca,26,white(1));}
-		else{text(u,l,F_TEXT,x+w/2,y+h/2+9,key_label(k),24,white(1),1);}
-	}
-	if(!p->keypad){text(u,l,F_TEXT,field_x(u),field_y(u)+150,"Type it on the keyboard",15,white(.55f),1);}
-	text(u,l,F_TEXT,field_x(u),ui_h-14,"Swipe down to go back",14,white(.45f),1);
+	struct pin *p=u->pin;float w=wide(u) ? ui_w*.5f : ui_w-40;
+	ry_target(u,l);
+	ry_icon(field_x(u),field_y(u)-104,0xe897,26,C_WHITE,.8f);
+	ry_label_fit(RY_T_NAME,field_x(u),field_y(u)-58,w,p->kind==LOCK_PIN ? _("Enter PIN") : _("Enter password"),1,1);
+	for(int k=0;k<12;k++){float x,y,kw,kh;if(key_box(u,k,&x,&y,&kw,&kh)){key_draw(k,x,y,kw,kh,false,false);}}
+	if(!p->keypad){ry_label_fit(RY_T_SUB,field_x(u),field_y(u)+150,w,_("Type it on the keyboard"),1,.85f);}
+	ry_label_fit(RY_T_CAPTION,field_x(u),ui_h-14,w,_("Swipe down to go back"),1,.75f);
 }
 
 void lock_build(struct ui *u,const char *hm,const char *date,int minute){
@@ -270,24 +270,25 @@ void lock_build(struct ui *u,const char *hm,const char *date,int minute){
 	if(u->aod){aod_build(u,l,hm,date,minute);return;}
 	if(secure(u)){pane_build(u,&u->layers[L_PIN]);}
 
-	rect(l,0,-ui_h*.25f,ui_w,ui_h*1.25f,0,(struct col){0,0,0,.3f},(struct col){0,0,0,.6f});
+	ry_target(u,l);
+	ry_veil(0,-ui_h*.25f,ui_w,ui_h*1.25f,0,.3f,.6f);
 	int big=(ui_w<ui_h ? ui_w : ui_h)/4;
 	float base=ui_h*.42f;
-	text(u,l,F_LIGHT,ui_w/2.f+2,base+2,hm,big,(struct col){0,0,0,.3f},1);
-	text(u,l,F_LIGHT,ui_w/2.f,base,hm,big,white(1),1);
-	text(u,l,F_TEXT,ui_w/2.f,base+40,date,22,white(.95f),1);
+	ry_text(F_LIGHT,ui_w/2.f+2,base+2,hm,big,0,.3f,1);
+	ry_display(ui_w/2.f,base,hm,big,1,1);
+	ry_text(F_TEXT,ui_w/2.f,base+40,date,22,C_WHITE,.95f,1);
 
 	if(u->st.charger){
-		char buf[48];
-		if(u->st.pct>=0){snprintf(buf,sizeof(buf),u->st.charging ? "Charging, %d%%" : "Charged, %d%%",u->st.pct);}
-		else{snprintf(buf,sizeof(buf),"Charging");}
+		char buf[96];
+		if(u->st.pct>=0){snprintf(buf,sizeof(buf),u->st.charging ? _("Charging, %d%%") : _("Charged, %d%%"),u->st.pct);}
+		else{snprintf(buf,sizeof(buf),_("Charging"));}
 		float y=ui_h-96;
-		icon(u,l,ui_w/2.f-BAR_W/2.f+10,y-6,I_CHARGING,20,white(.9f));
-		text(u,l,F_TEXT,ui_w/2.f-BAR_W/2.f+26,y,buf,16,white(.9f),0);
-		rect(l,(ui_w-BAR_W)/2.f,y+10,BAR_W,6,3,white(.2f),white(.2f));
+		ry_icon(ui_w/2.f-BAR_W/2.f+10,y-6,I_CHARGING,20,C_WHITE,.9f);
+		ry_label_fit(RY_T_TAB,ui_w/2.f-BAR_W/2.f+26,y,BAR_W-26,buf,0,.9f);
+		ry_fill((ui_w-BAR_W)/2.f,y+10,BAR_W,6,3,C_WHITE,C_WHITE,.2f);
 	}
-	icon(u,l,ui_w/2.f,ui_h-46,I_UP,28,white(.7f));
-	text(u,l,F_TEXT,ui_w/2.f,ui_h-18,"Swipe up to unlock",15,white(.7f),1);
+	ry_icon(ui_w/2.f,ui_h-46,I_UP,28,C_WHITE,.7f);
+	ry_label_tint(RY_T_SUB,ui_w/2.f,ui_h-18,ui_w-40,_("Swipe up to unlock"),1,C_WHITE,.7f);
 	spring_to(&u->charge,u->st.charger && u->st.pct>0 ? u->st.pct/100.f : 0);
 }
 
@@ -318,22 +319,22 @@ static void pane_dynamic(struct ui *u,struct layer *dyn){
 	if(u->auth.x<=0 || !p || u->aod){return;}
 	float oy=-(1-u->auth.x)*ui_h,edge=u->lock.x*ui_h,fy=field_y(u)+oy;
 	if(fy-20>=edge){
-		size_t n=0;for(const char *c=p->entry;*c;c++){n+=((unsigned char)*c&0xc0)!=0x80;}
-		float dot=14,gap=10,total=n ? n*dot+(n-1)*gap : 0,sx=field_x(u)-total/2+p->shake.x*30;
-		if(n>16){total=16*dot+15*gap;sx=field_x(u)-total/2;n=16;}
-		rect(dyn,field_x(u)-130,fy-4,260,2,1,white(.25f),white(.25f));
-		for(size_t i=0;i<n;i++){rect(dyn,sx+i*(dot+gap),fy-dot-12,dot,dot,dot/2,white(1),white(1));}
-		if((milliseconds()-p->edited)%1000<500){float cx=n ? sx+n*(dot+gap)-gap/2-1 : field_x(u)-1;rect(dyn,cx,fy-34,2,30,1,rgb(theme_accent,1),rgb(theme_accent2,1));}
+		int n=0;for(const char *c=p->entry;*c;c++){n+=((unsigned char)*c&0xc0)!=0x80;}
+		if(n>16){n=16;}
+		/* ry_mask's dots, centred on the field */
+		float total=n ? n*22-10 : 0,sx=field_x(u)-total/2+p->shake.x*30;
+		ry_target(u,dyn);
+		ry_separator(field_x(u)-130,fy-4,field_x(u)+130,2);
+		ry_mask(sx,fy-18,n,400,(milliseconds()-p->edited)%1000<500,1);
 		char msg[64]="";uint32_t left=wait_left(p);
-		if(left){snprintf(msg,sizeof(msg),"Too many tries, wait %u s",(left+999)/1000);}
-		else if(p->fails){snprintf(msg,sizeof(msg),p->kind==LOCK_PIN ? "Wrong PIN, try again" : "Wrong password, try again");}
-		if(msg[0]){text(u,dyn,F_TEXT,field_x(u),fy+28,msg,15,rgb(left ? 0xffb74d : 0xff8a80,1),1);}
+		if(left){snprintf(msg,sizeof(msg),_("Too many tries, wait %u s"),(left+999)/1000);}
+		else if(p->fails){snprintf(msg,sizeof(msg),p->kind==LOCK_PIN ? _("Wrong PIN, try again") : _("Wrong password, try again"));}
+		if(msg[0]){ry_label_tint(RY_T_SUB,field_x(u),fy+28,ui_w-40,msg,1,left ? C_WARN : C_ERROR,1);}
 	}
 	for(int k=0;k<12;k++){
 		float x,y,w,h;
 		if((k!=p->press && !(p->keys && k==p->focus)) || !key_box(u,k,&x,&y,&w,&h) || y+oy<edge){continue;}
-		if(k==p->press){rect(dyn,x,y+oy,w,h,10,rgb(k==K_OK ? 0x6ab8f0 : 0x5e5e5e,1),rgb(k==K_OK ? 0x2a7ac0 : 0x303030,1));}
-		else{rect(dyn,x-3,y+oy-3,w+6,h+6,12,rgb(theme_select,.6f),rgb(theme_select2,.6f));}
+		ry_target(u,dyn);key_draw(k,x,y+oy,w,h,k==p->press,k!=p->press);
 	}
 }
 
@@ -352,6 +353,6 @@ void lock_draw(struct server *s,struct layer *dyn){
 	draw_layer(u,L_LOCK,0,y);
 	if(!u->aod && u->st.charger && u->charge.x>0){
 		float w=BAR_W*clampf(u->charge.x,0,1);
-		rect(dyn,(ui_w-BAR_W)/2.f,ui_h-86+y,w,6,3,rgb(0x8ad06a,1),rgb(0x5fb048,1));
+		ry_target(u,dyn);ry_fill((ui_w-BAR_W)/2.f,ui_h-86+y,w,6,3,0x8ad06a,0x5fb048,1);
 	}
 }

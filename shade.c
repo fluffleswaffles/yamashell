@@ -64,19 +64,17 @@ int note_slot(struct ui *u,const struct note *n){
 /* size 40 (colour) or 20 (status bar: only the shape, white like android) from a slot, the glyph ic without one */
 void note_icon(struct ui *u,struct layer *l,float cx,float cy,int slot,uint32_t ic,int size,float a){
 	bool small=size==20;
-	if(slot<0){icon(u,l,cx,cy,ic,size*3/4,small ? white(.9f*a) : rgb(theme_accent,a));return;}
+	if(slot<0){ry_target(u,l);ry_icon(cx,cy,ic,size*3/4,small ? C_WHITE : C_ACCENT,small ? .9f*a : a);return;}
 	int i=APP_SLOTS+slot,ps=phys(size);
 	quad_pixels(l,cell_x(i)+(small ? phys(40)+2 : 0),cell_y(i),ps,ps,cx-ps/ui_scale/2,cy-ps/ui_scale/2,white(small ? .9f*a : a),2);
 }
 
 /* icon, title and one line of text, cut to the screen */
 static void note_row(struct ui *u,struct layer *l,float x,float y,float w,uint32_t ic,int slot,const char *title,const char *sub,float a){
-	char buf[200];
 	note_icon(u,l,x+26,y+34,slot,ic,40,a);
-	fit_text(u,F_TEXT,title,19,w-74,buf,sizeof(buf));
-	text(u,l,F_TEXT,x+58,y+30,buf,19,white(a),0);
-	fit_text(u,F_TEXT,sub,15,w-74,buf,sizeof(buf));
-	text(u,l,F_TEXT,x+58,y+53,buf,15,white(.65f*a),0);
+	ry_target(u,l);
+	ry_label_fit(RY_T_ROW,x+58,y+30,w-74,title,0,a);
+	ry_label_fit(RY_T_SUB,x+58,y+53,w-74,sub,0,a);
 }
 
 static void slider_box(int k,float *x,float *y,float *w){
@@ -88,11 +86,9 @@ static void slider_box(int k,float *x,float *y,float *w){
 static void slider(struct ui *u,struct layer *l,int k,float oy){
 	float x,y,w;slider_box(k,&x,&y,&w);y+=oy;
 	int v=u->shade_levels[k];float a=v<0 ? .42f : 1,tx=x+44,tw=w-56,cy=y+20,f=v<0 ? 0 : tw*v/100.f;
-	icon(u,l,x+18,cy,k==LEVEL_BRIGHTNESS ? I_BRIGHTNESS : I_VOLUME,24,white(.85f*a));
-	rect(l,tx,cy-3,tw,6,3,rgb(0x484848,a),rgb(0x484848,a));
-	if(v<0){return;}
-	rect(l,tx,cy-3,f,6,3,rgb(theme_accent,1),rgb(theme_accent2,1));
-	rect(l,tx+f-10,cy-10,20,20,10,white(1),white(1));
+	ry_target(u,l);
+	ry_icon(x+18,cy,k==LEVEL_BRIGHTNESS ? I_BRIGHTNESS : I_VOLUME,24,C_WHITE,.85f*a);
+	ry_slider(tx,cy,tw,v<0 ? -1 : f/tw,0,a);
 }
 
 void shade_draw_sliders(struct ui *u,struct layer *dyn){
@@ -132,29 +128,21 @@ void shade_build(struct ui *u){
 	/* side by side in landscape, one under the other in portrait*/
 	bool wide=ui_w>ui_h;float extra=wide ? 44 : 84;
 	u->list_top=STATUS+158+extra;u->list_bottom=ui_h-BOTTOM;
-	tiles_build(u,&u->layers[L_TILES],top);
+	tiles_build(u,&u->layers[L_TILES]);
 	for(int k=0;k<=LEVEL_VOLUME;k++){
 		float x,y,w;slider_box(k,&x,&y,&w);
 		if(u->gesture!=G_SLIDER){u->shade_levels[k]=level_get(k);}
 		item(u,L_SHADE,A_SLIDER,k,x+32,y,w-32,40);
 	}
-	text(u,top,F_TEXT,16,STATUS+146+extra,"Notifications",15,white(.65f),0);
+	ry_target(u,top);ry_section(16,STATUS+146+extra,_("Notifications"));
 	float ny=u->list_top;
-	struct{uint32_t icon;const char *title;char sub[96];bool show;}notes[3]={
-		{I_USB,"USB connected","Shell on ttyGS0",st.usb},
-		{st.charging ? I_CHARGING : I_BATTERY,"Battery","",st.pct>=0 || st.charge_mode==CHARGE_ERROR},
-		{I_CARD,"Memory card","Root filesystem on mmcblk0p2",st.card}};
-	if(st.pct>=0){snprintf(notes[1].sub,sizeof(notes[1].sub),"%d%%, %s",st.pct,st.charging ? "charging" : st.charger ? "charger connected" : "on battery");}
-	if(st.charge_mode==CHARGE_ERROR){snprintf(notes[1].sub,sizeof(notes[1].sub),"Charging control unavailable");}
-	else if(st.charge_mode>=0 && st.pct>=0){
-		snprintf(notes[1].sub,sizeof(notes[1].sub),"%d%%, %s, %+d mA",st.pct,
-			st.charge_mode==CHARGE_FULL ? "full" : st.charging ? "charging" : st.charger ? "charger connected" : "on battery",st.net_ma);
-	}
-
-	for(int i=0;i<3;i++){
+	struct{uint32_t icon;const char *title,*sub;bool show;}notes[2]={
+		{I_USB,_("USB connected"),_("Shell on ttyGS0"),st.usb},
+		{I_BATTERY,_("Battery"),_("Charging control unavailable"),st.charge_mode==CHARGE_ERROR}};
+	for(int i=0;i<2;i++){
 		if(!notes[i].show){continue;}
 		note_row(u,list,12,ny,ui_w-24,notes[i].icon,-1,notes[i].title,notes[i].sub,1);
-		rect(list,12,ny+68,ui_w-24,1,0,white(.12f),white(.12f));
+		ry_target(u,list);ry_separator(12,ny+68,ui_w-12,1);
 		ny+=70;
 	}
 	/* posted notes under the system ones, swiped sideways they go away */
@@ -162,7 +150,7 @@ void shade_build(struct ui *u){
 	for(int i=0;i<nposted;i++){
 		if(posted[i].id==u->swipe_id){u->swipe_y=ny;}
 		else{note_row(u,list,12,ny,ui_w-24,I_NOTE,note_slot(u,&posted[i]),posted[i].title,posted[i].body,1);}
-		rect(list,12,ny+68,ui_w-24,1,0,white(.12f),white(.12f));
+		ry_target(u,list);ry_separator(12,ny+68,ui_w-12,1);
 		item(u,L_NOTES,A_NOTE,i,12,ny,ui_w-24,68);
 		ny+=70;
 	}
@@ -171,11 +159,11 @@ void shade_build(struct ui *u){
 	/* toast: the newest posted note, slides out from under the status bar */
 	const struct note *t=toast_note(u);
 	if(t){
-		rect(toast,8,STATUS+6,ui_w-16,TOAST_H,12,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+		ry_target(u,toast);ry_card(8,STATUS+6,ui_w-16,TOAST_H,1);
 		note_row(u,toast,8,STATUS+3,ui_w-16,I_NOTE,note_slot(u,t),t->title,t->body,1);
 	}
 
-	rect(top,ui_w/2.f-36,ui_h-14,72,6,3,white(.5f),white(.5f));
+	ry_target(u,top);ry_handle(ui_w/2.f,ui_h-14,72,1);
 	item(u,L_SHADE,A_CLOSE,0,ui_w/2.f-80,ui_h-BOTTOM,160,BOTTOM);
 }
 
@@ -199,7 +187,7 @@ static int toast_timeout(void *data){
 }
 
 static const struct{int level;uint32_t icon;const char *name;}vol_rows[]={
-	{LEVEL_VOLUME,I_VOLUME,"Media"},{LEVEL_RING,I_RING,"Ringtone"},{LEVEL_NOTIFY,I_NOTE,"Notifications"},{LEVEL_ALARM,I_ALARM,"Alarms"},
+	{LEVEL_VOLUME,I_VOLUME,N_("Media")},{LEVEL_RING,I_RING,N_("Ringtone")},{LEVEL_NOTIFY,I_NOTE,N_("Notifications")},{LEVEL_ALARM,I_ALARM,N_("Alarms")},
 };
 #define VOL_ROWS (int)(sizeof(vol_rows)/sizeof(*vol_rows))
 #define VOL_H 76
@@ -219,7 +207,8 @@ static uint32_t sound_mode_icon(int mode){
 static void sync_sound_toggle(int mode){
 	toggles[T_SILENT].on=mode!=SOUND_MODE_NORMAL;
 	toggles[T_SILENT].icon=sound_mode_icon(mode);
-	toggles[T_SILENT].name=mode==SOUND_MODE_DND ? "DND" : mode==SOUND_MODE_SILENT ? "Silent" : "Sound";
+	/* TRANSLATORS: the shade's sound shortcut tile: about 8 characters fit */
+	toggles[T_SILENT].name=mode==SOUND_MODE_DND ? N_("DND") : mode==SOUND_MODE_SILENT ? N_("Silent") : N_("Sound");
 }
 
 static void osd_panel(struct ui *u,float *x,float *y,float *w,float *h){
@@ -227,10 +216,14 @@ static void osd_panel(struct ui *u,float *x,float *y,float *w,float *h){
 	*x=(ui_w-*w)/2;*y=STATUS+6-(1-u->osd.x)*(STATUS+12+*h);
 }
 
+/* a narrow plate shows the level above its slider, as the other rows do, so the slider keeps its length */
+static bool osd_narrow(float pw){return pw-VOL_TX-VOL_PCT_COL-2*VOL_BTN-VOL_BTN_GAP-VOL_PAD<140;}
+
 static void osd_track(struct ui *u,int i,float *tx,float *tw,float *cy){
 	float px,py,pw,ph;osd_panel(u,&px,&py,&pw,&ph);
 	*tx=px+VOL_TX;
-	if(!i){*tw=pw-VOL_TX-VOL_PCT_COL-2*VOL_BTN-VOL_BTN_GAP-VOL_PAD;*cy=py+VOL_H/2.f;}
+	if(!i && osd_narrow(pw)){*tw=pw-VOL_TX-2*VOL_BTN-VOL_BTN_GAP-VOL_PAD-12;*cy=py+VOL_H/2.f+8;}
+	else if(!i){*tw=pw-VOL_TX-VOL_PCT_COL-2*VOL_BTN-VOL_BTN_GAP-VOL_PAD;*cy=py+VOL_H/2.f;}
 	else{*tw=pw-VOL_TX-VOL_PCT_ROW-VOL_PAD;*cy=py+VOL_H+(i-1)*VOL_ROW+44;}
 }
 
@@ -328,40 +321,39 @@ bool osd_touch(struct server *s,double x,double y,int state){
 void osd_draw(struct ui *u,struct layer *dyn){
 	if(u->osd.x<=.01f){return;}
 	float px,py,pw,ph,bx,by;osd_panel(u,&px,&py,&pw,&ph);
-	rect(dyn,px,py,pw,ph,VOL_H/2.f,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+	ry_target(u,dyn);
+	ry_card(px,py,pw,ph,1);
 	for(int i=0;i<VOL_ROWS;i++){
 		float a=i ? clampf((u->osd_more.x-(i-1)*.25f)*4,0,1) : 1,tx,tw,cy;
 		if(a<=.01f){continue;}
 		osd_track(u,i,&tx,&tw,&cy);
 		char buf[16];int v=u->osd_levels[i]<0 ? 0 : u->osd_levels[i];
 		snprintf(buf,sizeof(buf),"%d%%",v);
-		icon(u,dyn,px+VOL_PAD+18,cy,i || v ? vol_rows[i].icon : I_VOLUME_OFF,28,white(a));
-		if(i){text(u,dyn,F_TEXT,tx,cy-18,vol_rows[i].name,16,white(.75f*a),0);}
-		rect(dyn,tx,cy-3,tw,6,3,white(.25f*a),white(.25f*a));
-		if(v){rect(dyn,tx,cy-3,tw*v/100.f,6,3,rgb(theme_accent,a),rgb(theme_accent2,a));}
-		float r=u->osd_drag==i ? 12 : 9;
-		rect(dyn,tx+tw*v/100.f-r,cy-r,2*r,2*r,r,white(a),white(a));
-		if(!i){text(u,dyn,F_TEXT,tx+tw+VOL_PCT_COL/2.f,cy+6,buf,17,white(.9f*a),1);}
-		else{text(u,dyn,F_TEXT,px+pw-VOL_PAD,cy+6,buf,17,white(.9f*a),2);}
+		ry_icon(px+VOL_PAD+18,cy,i || v ? vol_rows[i].icon : I_VOLUME_OFF,28,C_WHITE,a);
+		if(i){ry_label_tint(RY_T_TAB,tx,cy-18,tw,_(vol_rows[i].name),0,C_WHITE,.75f*a);}
+		ry_slider(tx,cy,tw,v/100.f,u->osd_drag==i ? 1 : 0,a);
+		if(!i && osd_narrow(pw)){ry_label(RY_T_TAB,tx+tw,cy-18,buf,2,.9f*a);}
+		else if(!i){ry_label(RY_T_BUTTON,tx+tw+VOL_PCT_COL/2.f,cy+6,buf,1,.9f*a);}
+		else{ry_label(RY_T_BUTTON,px+pw-VOL_PAD,cy+6,buf,2,.9f*a);}
 	}
 	int sm=sound_mode();
 	for(int more=0;more<2;more++){
 		osd_button(u,more,&bx,&by);
 		bool on=!more && sm!=SOUND_MODE_NORMAL;
-		rect(dyn,bx-VOL_BTN/2.f,by-VOL_BTN/2.f,VOL_BTN,VOL_BTN,VOL_BTN/2.f,on ? rgb(theme_accent,1) : white(.12f),on ? rgb(theme_accent2,1) : white(.12f));
-		icon(u,dyn,bx,by,more ? I_MORE : sound_mode_icon(sm),26,white(1));
+		ry_round(bx-VOL_BTN/2.f,by-VOL_BTN/2.f,VOL_BTN,more ? I_MORE : sound_mode_icon(sm),on ? B_ACCENT : B_GLASS,false,false,1);
 	}
 }
 
 void jack_osd_draw(struct ui *u,struct layer *dyn){
 	if(u->jack_osd.x<=.01f){return;}
-	static const char *const msg="Headphones connected";
-	float tw=text(u,dyn,F_TEXT,0,-100,msg,18,white(0),0);
+	static const char *const msg=N_("Headphones connected");
+	ry_target(u,dyn);
+	float tw=ry_label_width(RY_T_LEAD,_(msg));
 	float w=fminf(ui_w-16,56+tw+24),h=JACK_OSD_H;
 	float x=(ui_w-w)/2,y=STATUS+6-(1-u->jack_osd.x)*(STATUS+12+h);
-	rect(dyn,x,y,w,h,h/2.f,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
-	icon(u,dyn,x+30,y+h/2.f,I_HEADSET,26,white(1));
-	text(u,dyn,F_TEXT,x+54,y+h/2.f+6,msg,18,white(.95f),0);
+	ry_card(x,y,w,h,1);
+	ry_icon(x+30,y+h/2.f,I_HEADSET,26,C_WHITE,1);
+	ry_label_tint(RY_T_LEAD,x+54,y+h/2.f+6,w-66,_(msg),0,C_WHITE,.95f);
 }
 
 static const char *const symbols[]={"€","£","¥","$","&","^","|","~","`","[","]","{","}","<",">","\\","°","§","«","»","–","—","…","•","±","×","÷","№","ё","Ё","¡","¿"};
@@ -423,11 +415,11 @@ void symbols_draw(struct ui *u,struct layer *dyn){
 	float px,py,pw,ph;
 	if(u->sym.x<=.01f){return;}
 	symbols_panel(u,&px,&py,&pw,&ph);
-	rect(dyn,px,py,pw,ph,16,rgb(0x333333,.97f),rgb(0x1a1a1a,.97f));
+	ry_target(u,dyn);
+	ry_card(px,py,pw,ph,1);
 	for(int i=0;i<NSYMBOLS;i++){
 		float x=px+8+(i%SYM_COLS)*SYM_CELL,y=py+8+(i/SYM_COLS)*SYM_CELL;
-		if(i==u->sym_focus){rect(dyn,x+2,y+2,SYM_CELL-4,SYM_CELL-4,8,rgb(theme_accent,1),rgb(theme_accent2,1));}
-		text(u,dyn,F_TEXT,x+SYM_CELL/2.f,y+SYM_CELL/2.f+7,symbols[i],20,white(1),1);
+		ry_key(x+2,y+2,SYM_CELL-4,SYM_CELL-4,symbols[i],NULL,0,i==u->sym_focus ? B_ACCENT : B_FLAT,false,false,1);
 	}
 }
 

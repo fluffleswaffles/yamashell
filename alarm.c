@@ -13,8 +13,10 @@
 
 enum{A_SNOOZE,A_STOP};
 
+static const char *const names[]={N_("Snooze"),N_("Stop")};
+
 static void button_box(struct ui *u,int b,float *x,float *y,float *w,float *h){
-	*w=140;*h=56;*y=ui_h-96;
+	*w=fmaxf(ry_button_width(0,_(names[A_SNOOZE]),56,140),ry_button_width(0,_(names[A_STOP]),56,140));*h=56;*y=ui_h-96;
 	if(u->alarm_is_timer){*x=(ui_w-*w)/2;return;}
 	*x=ui_w/2.f+(b==A_SNOOZE ? -*w-8 : 8);
 }
@@ -31,7 +33,7 @@ static void schedule(struct server *s,int ms){wl_event_source_timer_update(s->ui
 
 static void ring(struct server *s,const char *label,bool timer){
 	struct ui *u=s->ui;
-	snprintf(u->alarm_label,sizeof(u->alarm_label),"%s",*label ? label : timer ? "Timer" : "Alarm");
+	snprintf(u->alarm_label,sizeof(u->alarm_label),"%s",*label ? label : timer ? _("Timer") : _("Alarm"));
 	u->alarm_shown=true;u->alarm_is_timer=timer;u->alarm_since=milliseconds();u->alarm_focus=A_STOP;u->alarm_pressed=-1;
 	spring_to(&u->alarm_show,1);
 	power_pointer(s);
@@ -140,22 +142,16 @@ bool alarm_touch(struct server *s,double x,double y,int state){
 void alarm_draw(struct server *s,struct layer *l){
 	struct ui *u=s->ui;float a=clampf(u->alarm_show.x,0,1);
 	if(a<=0){return;}
-	float dy=(1-u->alarm_show.x)*28,cx=ui_w/2.f,r=34+6*u->alarm_pulse.x;
-	rect(l,0,0,ui_w,ui_h,0,rgb(0x1f1f1f,a),rgb(0x080808,a));
-	rect(l,cx-r,76+dy-r,2*r,2*r,r,rgb(theme_accent,.1f*a),rgb(theme_accent2,.1f*a));
-	icon(u,l,cx,76+dy,u->alarm_is_timer ? 0xe425 : 0xe855,40,white(a));
+	float dy=(1-u->alarm_show.x)*28,cx=ui_w/2.f;
+	ry_target(u,l);
+	ry_backdrop(a);
+	ry_avatar(cx,76+dy,34+6*u->alarm_pulse.x,u->alarm_is_timer ? 0xe425 : 0xe855,a);
 	time_t now=time(NULL);struct tm tm;localtime_r(&now,&tm);
-	char hm[8],shown[96];strftime(hm,sizeof(hm),"%H:%M",&tm);
-	text(u,l,F_LIGHT,cx,190+dy,hm,64,white(a),1);
-	fit_text(u,F_TEXT,u->alarm_is_timer ? "Time's up" : u->alarm_label,20,ui_w-40,shown,sizeof(shown));
-	text(u,l,F_TEXT,cx,228+dy,shown,20,white(.7f*a),1);
-	static const char *const names[]={"Snooze","Stop"};
+	char hm[8];strftime(hm,sizeof(hm),"%H:%M",&tm);
+	ry_display(cx,190+dy,hm,64,1,a);
+	ry_label_tint(RY_T_LEAD,cx,228+dy,ui_w-40,u->alarm_is_timer ? _("Time's up") : u->alarm_label,1,C_WHITE,.7f*a);
 	for(int b=u->alarm_is_timer ? A_STOP : A_SNOOZE;b<=A_STOP;b++){
-		float x,y,w,h;button_box(u,b,&x,&y,&w,&h);y+=dy;
-		bool hot=u->alarm_pressed==b;
-		if(u->keys && u->alarm_focus==b){rect(l,x-3,y-3,w+6,h+6,13,white(.25f*a),white(.25f*a));}
-		if(b==A_STOP){rect(l,x,y,w,h,10,rgb(hot ? theme_accent2 : theme_accent,a),rgb(theme_accent2,a));}
-		else{rect(l,x,y,w,h,10,rgb(hot ? 0x5e5e5e : 0x484848,a),rgb(hot ? 0x303030 : 0x1f1f1f,a));}
-		text(u,l,F_TEXT,x+w/2,y+h/2+7,names[b],20,white(a),1);
+		float x,y,w,h;button_box(u,b,&x,&y,&w,&h);
+		ry_button(x,y+dy,w,h,0,_(names[b]),b==A_STOP ? B_ACCENT : B_TILE,u->alarm_pressed==b,u->keys && u->alarm_focus==b,a);
 	}
 }

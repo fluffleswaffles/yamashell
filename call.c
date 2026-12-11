@@ -97,7 +97,7 @@ static int poll_call(void *data){
 		failed=!strcmp(reason,"observer") ? 1 : !strcmp(reason,"runtime") ? 3 : 2;
 	}
 	if(failed && failed!=u->modem_failed){
-		notice("Phone","Modem unavailable",failed==1 ? "Call status is temporarily unavailable. The modem has not been restarted." : failed==3 ? "The modem runtime stopped. A fresh Linux boot is required." : "The modem could not be activated.",failed==3);
+		notice(_("Phone"),_("Modem unavailable"),failed==1 ? _("Call status is temporarily unavailable. The modem has not been restarted.") : failed==3 ? _("The modem runtime stopped. A fresh Linux boot is required.") : _("The modem could not be activated."),failed==3);
 	}
 	u->modem_failed=failed;
 	/* by id, not the newest time: a late SMS carries its older network time */
@@ -132,7 +132,7 @@ static int poll_call(void *data){
 					bool known=false;for(int k=0;k<nseen;k++){if(seen[k]==h){known=true;break;}}
 					if(!known){fresh=i;}now[count++]=h;
 				}
-				if(loaded && fresh>=0){notice("Messages","New message",messages[fresh].number,false);}
+				if(loaded && fresh>=0){notice(_("Messages"),_("New message"),messages[fresh].number,false);}
 				memcpy(seen,now,count*sizeof(*now));nseen=count;loaded=true;free(messages);
 			}
 		}
@@ -190,17 +190,18 @@ static void button_box(int b,float *cx,float *cy,float *r){
 }
 
 static void pad_box(int k,float *x,float *y,float *w,float *h){
-	float top=100,bottom=ui_h-104,kh=fminf(56,((bottom-top)-30)/4),bw=3*84+20,bh=4*kh+30;
-	*w=84;*h=kh;*x=(ui_w-bw)/2+(k%3)*94;*y=top+((bottom-top)-bh)/2+(k/3)*(kh+10);
+	struct ry_pad p;ry_pad_place(&p,0,100,ui_w,ui_h-104);ry_pad_box(&p,k,x,y,w,h);
 }
 
-static void end_box(struct ui *u,float *x,float *w){*x=u->call_pad ? 104 : 24;*w=ui_w-24-*x;}
+#define BAR_H 56
+/* the end button at its own width, the pad's hide button beside it */
+static void end_box(struct ui *u,float *x,float *w){*w=ry_button_width(0xe0b1,_("End call"),BAR_H,200);*x=(ui_w-*w)/2+(u->call_pad ? 40 : 0);}
 
 static int hit_button(struct ui *u,double x,double y){
 	float ex,ew;end_box(u,&ex,&ew);
 	if(y>ui_h-90 && y<ui_h-26 && x>=ex && x<ex+ew){return B_END;}
 	if(u->call_pad){
-		if(y>ui_h-90 && y<ui_h-26 && x>=24 && x<88){return B_HIDE;}
+		if(y>ui_h-90 && y<ui_h-26 && x>=ex-84 && x<ex-12){return B_HIDE;}
 		for(int k=0;k<12;k++){float px,py,pw,ph;pad_box(k,&px,&py,&pw,&ph);if(x>=px && x<px+pw && y>=py && y<py+ph){return B_KEY+k;}}
 		return -1;
 	}
@@ -273,67 +274,61 @@ bool call_touch(struct server *s,double x,double y,int state){
 
 void call_draw(struct server *s,struct layer *l){
 	struct ui *u=s->ui;float a=clampf(u->call_show.x,0,1);if(a<=0){return;}
-	float dy=(1-u->call_show.x)*28,cx=ui_w/2.f,cy=80+dy,r=38+6*u->call_ring.x;
-	rect(l,0,0,ui_w,ui_h,0,rgb(0x1f1f1f,a),rgb(0x080808,a));
-	const char *name=contacts_name(u->caller);char shown[128];
-	const char *status=ringing(u) ? "Incoming call" : u->call_state==4 ? "Ringing" : u->call_state==8 ? "Connected" : u->call_state==9 || u->call_state==10 ? "Ending call" : u->call_incoming ? "Connecting" : "Calling";
+	float dy=(1-u->call_show.x)*28,cx=ui_w/2.f,by=ui_h-82+dy;
+	ry_target(u,l);
+	ry_backdrop(a);
+	const char *name=contacts_name(u->caller);
+	const char *status=ringing(u) ? _("Incoming call") : u->call_state==4 ? _("Ringing") : u->call_state==8 ? _("Connected") : u->call_state==9 || u->call_state==10 ? _("Ending call") : u->call_incoming ? _("Connecting") : _("Calling");
 	char duration[64];if(u->call_started && u->call_state==8){struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);unsigned t=now.tv_sec-u->call_started;snprintf(duration,sizeof(duration),"%u:%02u",t/60,t%60);status=duration;}
 	bool pad=in_call(u) && u->call_pad;
 	if(pad){
-		fit_text(u,F_TEXT,name,17,ui_w/2.f-40,shown,sizeof(shown));
-		text(u,l,F_TEXT,24,STATUS+24+dy,shown,17,white(.8f*a),0);
-		text(u,l,F_TEXT,ui_w-24,STATUS+24+dy,status,17,white(.6f*a),2);
+		float sw=ry_label_width(RY_T_BUTTON,status);
+		ry_label_fit(RY_T_BUTTON,24,STATUS+24+dy,ui_w-72-sw,name,0,.8f*a);
+		ry_label(RY_T_BUTTON,ui_w-24,STATUS+24+dy,status,2,.6f*a);
+		/* the newest digits stay in view */
 		const char *d=u->call_digits;
-		while(*d && text_width(u,F_LIGHT,d,28)>ui_w-48){d++;}
-		text(u,l,F_LIGHT,cx,84+dy,d,28,white(a),1);
+		while(*d && ry_display(0,0,d,28,0,0)>ui_w-48){d++;}
+		ry_display(cx,84+dy,d,28,1,a);
 		for(int k=0;k<12;k++){
-			float px,py,pw,ph;pad_box(k,&px,&py,&pw,&ph);py+=dy;
-			bool hot=u->call_pressed==B_KEY+k;
-			rect(l,px,py,pw,ph,10,rgb(hot ? 0x5e5e5e : 0x484848,a),rgb(hot ? 0x303030 : 0x1f1f1f,a));
+			float px,py,pw,ph;pad_box(k,&px,&py,&pw,&ph);
 			char key[2]={pad_keys[k],0};
-			text(u,l,F_TEXT,px+pw/2,py+ph/2+9,key,24,white(a),1);
+			ry_key(px,py+dy,pw,ph,key,NULL,0,B_TILE,u->call_pressed==B_KEY+k,false,a);
 		}
 	}
 	else{
-		rect(l,cx-r,cy-r,2*r,2*r,r,rgb(theme_accent,.08f*a),rgb(theme_accent2,.08f*a));
-		icon(u,l,cx,cy,0xe7fd,42,white(a));
-		fit_text(u,F_LIGHT,name,30,ui_w-40,shown,sizeof(shown));
-		text(u,l,F_LIGHT,cx,150+dy,shown,30,white(a),1);
-		if(*u->caller && strcmp(name,u->caller)){text(u,l,F_TEXT,cx,182+dy,u->caller,18,white(.6f*a),1);}
-		text(u,l,F_TEXT,cx,218+dy,status,19,white(.65f*a),1);
+		/* on a short screen the call's buttons need the avatar's room: the name moves up */
+		float ty=dy;
+		if(in_call(u) && ui_h-198<230){ty+=STATUS+40-150;}
+		else{ry_avatar(cx,80+dy,38+6*u->call_ring.x,0xe7fd,a);}
+		ry_label_fit(RY_T_HEADER,cx,150+ty,ui_w-40,name,1,a);
+		if(*u->caller && strcmp(name,u->caller)){ry_label_fit(RY_T_LEAD,cx,182+ty,ui_w-40,u->caller,1,a);}
+		ry_label_fit(RY_T_ROW,cx,218+ty,ui_w-40,status,1,.65f*a);
 	}
 	if(in_call(u)){
 		if(!pad){
-			static const char *const names[]={"","Mute","Speaker","Keypad"};
+			/* TRANSLATORS: short labels under the call buttons, about 8 characters fit */
+			static const char *const names[]={"",N_("Mute"),N_("Speaker"),N_("Keypad")};
 			static const uint32_t icons[]={0,0xe02b,0xe050,0xe0bc};
 			for(int b=B_MUTE;b<=B_PAD;b++){
-				float bx,by,br;button_box(b,&bx,&by,&br);by+=dy;
-				bool on=b==B_SPEAKER && u->call_speaker,hot=u->call_pressed==b,na=b==B_MUTE;float k=na ? .4f : 1;
-				if(u->keys && u->call_focus==b){rect(l,bx-br-4,by-br-4,2*br+8,2*br+8,br+4,white(.25f*a),white(.25f*a));}
-				if(on){rect(l,bx-br,by-br,2*br,2*br,br,rgb(theme_accent,a),rgb(theme_accent2,a));}
-				else{rect(l,bx-br,by-br,2*br,2*br,br,rgb(hot ? 0x5e5e5e : 0x484848,a),rgb(hot ? 0x303030 : 0x1f1f1f,a));}
-				icon(u,l,bx,by,icons[b],26,white(a*k));
-				text(u,l,F_TEXT,bx,by+br+22,names[b],15,white(.75f*a*k),1);
+				float bx,bby,br;button_box(b,&bx,&bby,&br);bby+=dy;
+				bool on=b==B_SPEAKER && u->call_speaker;float k=b==B_MUTE ? .4f : 1;
+				ry_round(bx-br,bby-br,2*br,icons[b],on ? B_ACCENT : B_TILE,u->call_pressed==b,u->keys && u->call_focus==b,a*k);
+				ry_label_fit(RY_T_SUB,bx,bby+br+22,fminf(ui_w/4.f,140)-8,_(names[b]),1,a*k);
 			}
 		}
-		else{
-			bool hot=u->call_pressed==B_HIDE;
-			rect(l,24,ui_h-90+dy,64,64,32,rgb(hot ? 0x5e5e5e : 0x484848,a),rgb(hot ? 0x303030 : 0x1f1f1f,a));
-			icon(u,l,56,ui_h-58+dy,0xe31a,26,white(a));
-		}
 		float ex,ew;end_box(u,&ex,&ew);
-		if(u->keys && u->call_focus==B_END){rect(l,ex-3,ui_h-93+dy,ew+6,70,35,white(.25f*a),white(.25f*a));}
-		rect(l,ex,ui_h-90+dy,ew,64,32,rgb(0xb84141,a),rgb(0x782525,a));
-		icon(u,l,ex+32,ui_h-58+dy,0xe0b1,26,white(a));
-		text(u,l,F_TEXT,ex+ew/2+10,ui_h-50+dy,"End call",20,white(a),1);
+		if(pad){ry_button(ex-84,by,BAR_H+16,BAR_H,0xe31a,NULL,B_TILE,u->call_pressed==B_HIDE,false,a);}
+		ry_button(ex,by,ew,BAR_H,0xe0b1,_("End call"),B_DANGER,u->call_pressed==B_END,u->keys && u->call_focus==B_END,a);
 		return;
 	}
-	for(int i=0;i<(ringing(u) ? 2 : 1);i++){
-		bool answer=ringing(u) && !i;float w=ringing(u) ? (ui_w-60)/2.f : ui_w-48,x=ringing(u) ? 20+i*(w+20) : 24;
-		if(u->call_focus==i){rect(l,x-3,ui_h-93+dy,w+6,70,35,white(.25f*a),white(.25f*a));}
-		rect(l,x,ui_h-90+dy,w,64,32,rgb(answer ? 0x34864f : 0xb84141,a),rgb(answer ? 0x205732 : 0x782525,a));
-		icon(u,l,x+32,ui_h-58+dy,answer ? 0xe0b0 : 0xe0b1,26,white(a));
-		text(u,l,F_TEXT,x+w/2+10,ui_h-50+dy,answer ? "Answer" : ringing(u) ? "Decline" : "End call",20,white(a),1);
+	/* answer on the left, decline on the right: each half of the bar takes the tap */
+	const char *names[]={ringing(u) ? _("Answer") : _("End call"),_("Decline")};
+	int n=ringing(u) ? 2 : 1;float w=0;
+	for(int i=0;i<n;i++){w=fmaxf(w,ry_button_width(0xe0b0,names[i],BAR_H,180));}
+	w=fminf(w,(ui_w-60)/2.f*(n==1 ? 2 : 1));
+	for(int i=0;i<n;i++){
+		bool answer=ringing(u) && !i;float x=n==1 ? cx-w/2 : i ? cx+10 : cx-10-w;
+		ry_button(x,by,w,BAR_H,answer ? 0xe0b0 : 0xe0b1,answer || n==1 ? names[0] : names[1],answer ? B_GO : B_DANGER,u->call_press.x>.5f && (n==1 || (u->call_touch_x<cx)==answer),u->call_focus==i,a);
 	}
 }
 

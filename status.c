@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* system state for the status bar and the shade: battery, charger, usb shell, memory card */
+/* system state for the status bar and the shade: battery, charger, usb shell */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>
@@ -14,7 +14,7 @@
 #include "ui.h"
 #include "../charging/state.h"
 
-/* system state: battery, charger, usb shell, card */
+/* system state: battery, charger, usb shell */
 struct status read_status(void){
 	struct status st={.pct=-1,.signal=-1,.charge_mode=-1};
 	char buf[32]={0},path[300];
@@ -26,7 +26,7 @@ struct status read_status(void){
 		st.charge_mode=CHARGE_ERROR;from_charge=true;
 		if(!clock_gettime(CLOCK_MONOTONIC,&now) && fgets(state_buf,sizeof(state_buf),f) &&
 		   charge_state_parse(state_buf,(int64_t)now.tv_sec*1000+now.tv_nsec/1000000,&charge)){
-			st.pct=charge.pct;st.charger=charge.source!=0;st.charge_mode=charge.mode;st.net_ma=charge.net_ma;
+			st.pct=charge.pct;st.charger=charge.source!=0;st.charge_mode=charge.mode;
 			st.charging=charge.mode==CHARGE_CHARGING;usb_budget=charge.usb_budget_ua;
 		}
 		fclose(f);
@@ -53,7 +53,6 @@ struct status read_status(void){
 		}
 		if(d){closedir(d);}
 	}
-	st.card=access("/dev/mmcblk0",F_OK)==0;
 	f=fopen("/run/rapuyama-modem/signal","r");
 	if(f){
 		unsigned long long stamp;int value,rat=0;struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);
@@ -137,8 +136,9 @@ static int udc_event(int ep,uint32_t mask,void *data){
 
 void status_bar(struct ui *u,const char *hm){
 	struct layer *bar=&u->layers[L_STATUS];struct status st=u->st;char buf[16];
-	rect(bar,0,0,ui_w,STATUS,0,(struct col){0,0,0,.7f},(struct col){0,0,0,.7f});
-	if(st.usb){icon(u,bar,20,STATUS/2.f,I_USB,20,white(.9f));}
+	ry_target(u,bar);
+	ry_veil(0,0,ui_w,STATUS,0,.7f,.7f);
+	if(st.usb){ry_icon(20,STATUS/2.f,I_USB,20,C_WHITE,.9f);}
 	const struct note *waiting;int nwaiting=notify_list(&waiting),shown[4],nshown=0;
 	for(int i=0;i<nwaiting && nshown<4;i++){
 		int k=note_slot(u,&waiting[i]);bool dup=false;
@@ -147,25 +147,27 @@ void status_bar(struct ui *u,const char *hm){
 		note_icon(u,bar,(st.usb ? 48 : 20)+nshown*28,STATUS/2.f,k,I_NOTE,20,1);
 		shown[nshown++]=k;
 	}
-	float rx=ui_w-12-text(u,bar,F_TEXT,ui_w-12,21,hm,17,white(1),2)-12;
+	ry_target(u,bar);
+	float rx=ui_w-12-ry_label(RY_T_BUTTON,ui_w-12,21,hm,2,1)-12;
 	for(int i=0;i<4;i++){
-		float h=4+i*3;struct col c=white(st.signal>=0 && st.signal>i*25 ? .95f : .22f);
-		rect(bar,rx-25+i*5,STATUS/2.f+7-h,3,h,0,c,c);
+		float h=4+i*3;
+		ry_fill(rx-25+i*5,STATUS/2.f+7-h,3,h,0,C_WHITE,C_WHITE,st.signal>=0 && st.signal>i*25 ? .95f : .22f);
 	}
 	rx-=30;
-	if(st.rat){snprintf(buf,sizeof(buf),"%dG",st.rat);rx-=text(u,bar,F_TEXT,rx,21,buf,14,white(.9f),2)+8;}
-	if(st.data){icon(u,bar,rx-6,STATUS/2.f,I_DATA,18,white(.9f));rx-=22;}
+	if(st.rat){snprintf(buf,sizeof(buf),"%dG",st.rat);rx-=ry_label_tint(RY_T_CAPTION,rx,21,0,buf,2,C_WHITE,.9f)+8;}
+	if(st.data){ry_icon(rx-6,STATUS/2.f,I_DATA,18,C_WHITE,.9f);rx-=22;}
 	if(st.pct>=0){
 		snprintf(buf,sizeof(buf),"%d%%",st.pct);
-		rx-=text(u,bar,F_TEXT,rx,21,buf,16,white(.9f),2)+14;
-		icon(u,bar,rx+4,STATUS/2.f,st.charging ? I_CHARGING : I_BATTERY,21,white(.9f));
+		rx-=ry_label_tint(RY_T_TAB,rx,21,0,buf,2,C_WHITE,.9f)+14;
+		ry_icon(rx+4,STATUS/2.f,st.charging ? I_CHARGING : I_BATTERY,21,C_WHITE,.9f);
 		rx-=14;
 	}
 	if(u->lang_shown){
-		float w=text(u,bar,F_TEXT,0,-100,u->lang,13,white(0),0)+12;
-		rect(bar,rx-w,6,w,STATUS-12,4,white(.9f),white(.9f));
-		rect(bar,rx-w+1.5f,7.5f,w-3,STATUS-15,2.5f,(struct col){0,0,0,1},(struct col){0,0,0,1});
-		text(u,bar,F_TEXT,rx-w/2,STATUS/2.f+5,u->lang,13,white(.9f),1);
+		/* the keyboard layout in an outlined tag */
+		float w=ry_label_width(RY_T_SMALL,u->lang)+12;
+		ry_fill(rx-w,6,w,STATUS-12,4,C_WHITE,C_WHITE,.9f);
+		ry_fill(rx-w+1.5f,7.5f,w-3,STATUS-15,2.5f,0,0,1);
+		ry_label_tint(RY_T_SMALL,rx-w/2,STATUS/2.f+5,0,u->lang,1,C_WHITE,.9f);
 	}
 }
 
