@@ -64,7 +64,8 @@ static unsigned char coverage[ATLAS*ATLAS];
 /* clip in physical pixels */
 static float cx0,cy0,cx1,cy1;
 static volatile sig_atomic_t stopping;
-static void stop(int signal){(void)signal;stopping=1;}
+extern void vcgl_cancel(void) __attribute__((weak));
+static void stop(int signal){(void)signal;stopping=1;if(vcgl_cancel){vcgl_cancel();}}
 
 uint32_t app_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint32_t)(t.tv_sec*1000+t.tv_nsec/1000000);}
 void app_redraw(void){a.redraw=true;}
@@ -83,13 +84,10 @@ bool app_touchscreen(void){return a.touchscreen;}
 /* new glyphs go up in one band of rows, not one upload each: every upload is a VC bulk transfer */
 static void upload(void){
 	int rows=a.dirty1-a.dirty0;
-	unsigned char *rgba=rows>0 ? malloc((size_t)ATLAS*rows*4) : NULL;
-	if(!rgba){return;}
-	for(size_t i=0;i<(size_t)ATLAS*rows;i++){unsigned char *d=rgba+i*4;d[0]=d[1]=d[2]=255;d[3]=coverage[(size_t)a.dirty0*ATLAS+i];}
+	if(rows<=0){return;}
 	glBindTexture(GL_TEXTURE_2D,a.atlas);
-	glTexSubImage2D(GL_TEXTURE_2D,0,0,a.dirty0,ATLAS,rows,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+	glTexSubImage2D(GL_TEXTURE_2D,0,0,a.dirty0,ATLAS,rows,GL_ALPHA,GL_UNSIGNED_BYTE,coverage+(size_t)a.dirty0*ATLAS);
 	if(a.bound!=a.atlas){glBindTexture(GL_TEXTURE_2D,a.bound);}
-	free(rgba);
 	a.dirty0=ATLAS;a.dirty1=0;
 }
 
@@ -328,7 +326,7 @@ static bool gl_init(void){
 	glGenTextures(1,&a.atlas);glBindTexture(GL_TEXTURE_2D,a.atlas);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,ATLAS,ATLAS,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,ATLAS,ATLAS,0,GL_ALPHA,GL_UNSIGNED_BYTE,NULL);
 	a.bound=0;bind(a.atlas,ATLAS,ATLAS);
 	uint16_t *idx=malloc(QUADS*6*sizeof(*idx));
 	if(!idx){return false;}

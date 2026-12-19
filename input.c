@@ -247,15 +247,16 @@ void input_button(struct server *s,uint32_t time,uint32_t button,uint32_t state)
 void input_touch(struct server *s,uint32_t time,int id,double x,double y,int state){
 	if(power_touch(s,id,state)){return;}
 	if(ui_touch(s,id,x,y,state)){return;}
-	if(state==1 && s->ntouches==0){
+	if(state==1 && (!s->ntouches || !s->touch_focus)){
+		s->ntouches=0;
 		struct surface *v=hit(s,x,y);if(!v){return;}
 		s->touch_focus=v;struct surface *root=v;while(root->parent){root=root->parent;}surface_focus(root);
 	}
 
-	struct surface *v=s->touch_focus;
-	if(!v){return;}
 	if(state==1){s->ntouches++;}
 	if(state==0 && s->ntouches>0){s->ntouches--;}
+	struct surface *v=s->touch_focus;
+	if(!v){return;}
 	int64_t vx,vy;surface_position(v,&vx,&vy);
 	uint32_t serial=wl_display_next_serial(s->display);
 	struct input_resource *i;
