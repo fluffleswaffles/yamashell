@@ -5,13 +5,13 @@
 #ifndef APP_H
 #define APP_H
 #include <stdbool.h>
+#include "font.h"
 #include <stdint.h>
 #include <math.h>
 #include "motion.h"
 #include "config.h"
 #include "widgets.h"
 
-enum{F_TEXT,F_LIGHT,F_ICON,F_COUNT};
 enum{T_DOWN,T_MOVE,T_UP,T_CANCEL};
 
 /* logical pixels, app_scale physical pixels each */
@@ -63,6 +63,8 @@ void picture(float x,float y,int w,int h,const unsigned char *rgb,float rad,floa
 void bitmap(float x,float y,int w,int h,const unsigned char *rgba,float a);
 /* drop the texture of pixels about to be freed */
 void app_forget(const unsigned char *px);
+/* the font settings again, before the next frame */
+void app_fonts(void);
 /* the shade's background */
 void background(void);
 

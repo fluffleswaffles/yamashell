@@ -4,8 +4,7 @@
 #ifndef UI_H
 #define UI_H
 #include <math.h>
-#include <ft2build.h>
-#include FT_FREETYPE_H
+#include "font.h"
 #include "yamashell.h"
 #include "config.h"
 #include "i18n.h"
@@ -20,13 +19,14 @@
 #define TASKS_DEAD 90 /* past home, travel that does nothing before running apps */
 #define FLICK 700 /* px/s: a quick short swipe counts as a full one */
 #define HOLD 500
+#define PARK_MS 3000
 #define ATLAS_W 1024
-#define ATLAS_H 1024 /* glyphs in the top half, app icons below */
-#define GLYPHS_H 512
+#define ATLAS_H 512
 #define CELL 96 /* an icon slot in the atlas, in screen pixels: ICON at the largest scale fits */
-#define ICON_SLOTS (ATLAS_W/CELL*((ATLAS_H-GLYPHS_H)/CELL))
+#define PAGE_H (2*CELL)
+#define PAGE_CELLS (ATLAS_W/CELL*(PAGE_H/CELL))
+#define PAGES 16
 #define NOTE_SLOTS 8 /* the last icon slots: notification icons, 40 + 20 side by side */
-#define APP_SLOTS (ICON_SLOTS-NOTE_SLOTS)
 #define ASSETS "/usr/share/yamashell/"
 #define SEARCH_H 40
 #define MENU_TOP (STATUS+70) /* the app list starts under the search field */
@@ -43,10 +43,10 @@
 enum{L_HOME,L_DOCK,L_MENU,L_APPS,L_SHADE,L_NOTES,L_SHADE_TOP,L_TILES,L_TOAST,L_PIN,L_LOCK,L_STATUS,L_COUNT};
 enum{A_NONE,A_LAUNCH,A_MENU,A_TOGGLE,A_CLOSE,A_NOTE,A_SLIDER,A_CLEAR,A_EDIT};
 enum{G_NONE,G_SHADE_OPEN,G_SHADE,G_MENU_OPEN,G_MENU,G_HOME,G_BACK_L,G_BACK_R,G_TAP,G_HELD,G_TASKS,G_TOAST,G_NOTE,G_MENU_SCROLL,G_SHADE_SCROLL,G_SLIDER,G_LOCK,G_PAGE,G_DRAG,G_TILES};
-enum{F_TEXT,F_LIGHT,F_ICON,F_COUNT};
 struct col{float r,g,b,a;};
 struct vtx{float x,y,u,v,r,g,b,a,hw,hh,rad,mode;};
-struct layer{GLuint vbo;struct vtx *v;int n,cap,drawn;uint64_t hash;bool valid;};
+struct run{int tex,start;float x0,y0,x1,y1;};
+struct layer{GLuint vbo;struct vtx *v;struct run *r;int n,cap,nr,rcap,drawn;uint64_t hash;bool valid;};
 
 struct item{int layer,act,arg;float x,y,w,h;int ref;};
 struct glyph{uint32_t cp;int face,size,x,y,w,h,left,top,adv;};
@@ -57,8 +57,9 @@ struct desk;
 struct ui{
 	GLuint program,atlas,wall,frost;
 	GLint off,px,sc;
-	FT_Library ft;FT_Face face[F_COUNT];
+	struct fonts fonts;
 	unsigned char *pixels;
+	GLuint pages[PAGES];int ncells;uint32_t page_retry; /* the VC had no memory for a page then */
 	int ax,ay,arow,dirty_y0,dirty_y1;
 	struct glyph glyphs[640];int nglyphs;bool glyphs_full;
 	int16_t glyph_map[1024];
@@ -93,6 +94,7 @@ struct ui{
 	struct spring call_show,call_ring,call_press;
 	double call_touch_x,call_touch_y;
 	bool call_pad,call_speaker;char call_digits[40];int call_pressed;
+	struct wl_event_source *park;uint32_t home_at;bool parking; /* parking: suspended windows still hold their buffers */
 	struct wl_event_source *alarm_timer;time_t alarm_checked;pid_t alarm_pid;uint32_t alarm_since;
 	bool alarm_shown,alarm_is_timer;char alarm_label[48];int alarm_focus,alarm_pressed;double alarm_touch_x,alarm_touch_y;
 	struct spring alarm_show,alarm_pulse;
@@ -134,7 +136,7 @@ extern float ui_scale;
 extern int ui_w,ui_h;
 static inline int phys(float v){return (int)lroundf(v*ui_scale);}
 static inline int cell_x(int i){return i%(ATLAS_W/CELL)*CELL;}
-static inline int cell_y(int i){return GLYPHS_H+i/(ATLAS_W/CELL)*CELL;}
+static inline int cell_y(int i){return i/(ATLAS_W/CELL)*CELL;}
 
 static inline struct col rgb(uint32_t c,float a){return (struct col){(c>>16&255)/255.f*a,(c>>8&255)/255.f*a,(c&255)/255.f*a,a};}
 static inline struct col white(float a){return (struct col){a,a,a,a};}
@@ -144,9 +146,7 @@ static inline int owner(int l){return l==L_APPS ? L_MENU : l==L_NOTES || l==L_TI
 uint32_t utf8(const char **p);
 void dirty_rows(struct ui *u,int y0,int y1);
 void rect(struct layer *l,float x,float y,float w,float h,float rad,struct col a,struct col b);
-void quad_atlas(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,float w,float h,struct col c,float mode);
-
-void quad_pixels(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,struct col c,float mode);
+void quad_icon(struct layer *l,int page,int cell,int dx,int size,float x,float y,float a);
 float text(struct ui *u,struct layer *l,int face,float x,float y,const char *s,int size,struct col c,int align);
 
 void text_fold(struct ui *u,struct layer *l,int face,float x,float y,const char *s,int size,struct col c,float hinge,int half,float k);
@@ -155,10 +155,17 @@ void fit_text(struct ui *u,int face,const char *s,int size,float max,char *out,s
 void icon(struct ui *u,struct layer *l,float cx,float cy,uint32_t cp,int size,struct col c);
 void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h);
 void wallpaper(struct ui *u);
+void layer_boxes(struct layer *l);
 void draw_layer(struct ui *u,int l,float x,float y);
 void draw_dynamic(struct ui *u,struct layer *l);
 void ui_atlas_upload(struct ui *u);
-void ui_atlas_reset(struct ui *u);
+void ui_atlas_create(struct ui *u);
+bool icon_cell(struct ui *u,struct app *a,int *page,int *cell);
+bool page_ready(struct ui *u,int page);
+void page_put(struct ui *u,int page,int cell,int dx,int size,const unsigned char *rgba);
+void pages_trim(struct ui *u);
+void pages_drop(struct ui *u);
+void layer_free(struct layer *l);
 void ui_glyphs_reset(struct ui *u);
 void begin(struct server *s);
 void end(struct server *s);

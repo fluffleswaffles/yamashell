@@ -8,8 +8,11 @@
 
 #ifndef YAMASHELL_HOST
 extern GLboolean vcglTextureImage(GLuint id0, GLuint id1);
-/* libvcgl's native window (vc-khrn gl.h) */
+/* libvcgl's native window and pictures (vc-khrn gl.h) */
 struct vc_window{int x, y, width, height;};
+struct vcgl_picture{uint32_t id0, id1;};
+extern int vcgl_picture(struct vcgl_picture *p, uint32_t texture, int w, int h, void (*draw)(void *), void *arg) __attribute__((weak));
+extern void vcgl_picture_free(struct vcgl_picture *p) __attribute__((weak));
 #endif
 
 static GLuint shader(GLenum type, const char *source){
@@ -195,8 +198,16 @@ void renderer_quad(struct server *s, float l, float t, float r, float b, bool op
 	if(opaque){glEnable(GL_BLEND);glUseProgram(s->program);}
 }
 
+static GLuint picture(struct surface *v, bool *shot){
+	*shot=!v->texture && v->shot.texture;
+	return *shot ? v->shot.texture : v->texture;
+}
+
 static void draw(struct surface *v){
 	int64_t x, y;
+	bool shot;
+	GLuint texture=picture(v,&shot);
+	if(!texture){return;}
 	surface_position(v, &x, &y);
 	x+=v->content_x; y+=v->content_y;
 	struct server *s=v->server;
@@ -207,25 +218,75 @@ static void draw(struct surface *v){
 	}
 	float l=2.f*x0/screen_w-1.f, r=2.f*x1/screen_w-1.f;
 	float t=1.f-2.f*y0/screen_h, b=1.f-2.f*y1/screen_h;
-	glBindTexture(GL_TEXTURE_2D, v->texture);
-	glUniform1f(v->server->alpha, v->opaque ? 1.f : 0.f);
-	glUniform1f(v->server->native, v->rgb565 ? 1.f : 0.f);
-	if(v->vc){renderer_quad(v->server,l,b,r,t,v->opaque);}
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glUniform1f(v->server->alpha, v->opaque || shot ? 1.f : 0.f);
+	glUniform1f(v->server->native, v->rgb565 || shot ? 1.f : 0.f);
+	if(v->vc || shot){renderer_quad(v->server,l,b,r,t,v->opaque || shot);}
 	else{renderer_quad(v->server,l,t,r,b,v->opaque && v->rgb565);}
 }
 
-/* a window's texture anywhere on screen, in pixels, faded by the task switcher's cards */
+/* a window's picture anywhere on screen, in pixels, faded by the task switcher's cards */
 void renderer_thumb(struct surface *v, float x, float y, float w, float h, float a){
 	struct server *s=v->server;
-	if(!v->texture){return;}
-	glBindTexture(GL_TEXTURE_2D, v->texture);
-	glUniform1f(s->alpha, v->opaque ? 1.f : 0.f);
-	glUniform1f(s->native, v->rgb565 ? 1.f : 0.f);
+	bool shot;
+	GLuint texture=picture(v,&shot);
+	if(!texture){return;}
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glUniform1f(s->alpha, v->opaque || shot ? 1.f : 0.f);
+	glUniform1f(s->native, v->rgb565 || shot ? 1.f : 0.f);
 	float l=2.f*x/screen_w-1.f, t=1.f-2.f*y/screen_h, r=2.f*(x+w)/screen_w-1.f, b=1.f-2.f*(y+h)/screen_h;
 	glUniform1f(s->fade,a);
-	if(v->vc){renderer_quad(s,l,b,r,t,v->opaque && a>=1);}
+	if(v->vc || shot){renderer_quad(s,l,b,r,t,(v->opaque || shot) && a>=1);}
 	else{renderer_quad(s,l,t,r,b,v->opaque && v->rgb565 && a>=1);}
 	glUniform1f(s->fade,1.f);
+}
+
+static void shot_draw(void *data){
+	struct surface *root=data,*v;struct server *s=root->server;float zoom=s->zoom;
+	glViewport(0,0,screen_w/2,screen_h/2);
+	glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+	s->zoom=1;
+	wl_list_for_each(v,&s->surfaces,link){if(!v->cursor && surface_root(v)==root && surface_visible(v)){draw(v);}}
+	s->zoom=zoom;
+	glViewport(0,0,screen_w,screen_h);
+}
+
+void renderer_shot(struct surface *v){
+	struct server *s=v->server;int w=screen_w/2,h=(screen_h-s->inset+1)/2;
+	if(!v->texture){return;}
+	renderer_shot_drop(v);
+	glGenTextures(1,&v->shot.texture);glBindTexture(GL_TEXTURE_2D,v->shot.texture);
+	GLuint texture=v->shot.texture;v->shot.texture=0;
+	bool ok=false;
+#ifdef YAMASHELL_HOST
+	GLuint fbo;
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+	glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
+	shot_draw(v);ok=true;
+	glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);
+#else
+	struct vcgl_picture p={0};
+	if(vcgl_picture && !vcgl_picture(&p,texture,w,h,shot_draw,v)){ok=true;v->shot.id0=p.id0;v->shot.id1=p.id1;}
+#endif
+	if(!ok){glDeleteTextures(1,&texture);return;}
+	v->shot.texture=texture;glBindTexture(GL_TEXTURE_2D,texture);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+}
+
+void renderer_shot_drop(struct surface *v){
+	if(v->shot.texture){glDeleteTextures(1,&v->shot.texture);}
+#ifndef YAMASHELL_HOST
+	struct vcgl_picture p={v->shot.id0,v->shot.id1};
+	if(vcgl_picture_free){vcgl_picture_free(&p);}
+#endif
+	v->shot=(struct shot){0};
+}
+
+static bool covers(struct surface *v){
+	return !v->parent && v->xdg && !v->cursor && surface_visible(v) && (v->opaque || !v->texture) && (v->texture || v->shot.texture) &&
+		v->x+v->content_x<=0 && v->y+v->content_y<=v->server->inset && v->width/v->scale>=screen_w && v->height/v->scale>=screen_h-v->server->inset;
 }
 
 bool renderer_frame(struct server *s){
@@ -236,10 +297,14 @@ bool renderer_frame(struct server *s){
 #endif
 	/* a stale upload or draw error is not the frame's fault */
 	while(glGetError()!=GL_NO_ERROR){}
+	ui_lifecycle(s);
 	glClearColor(.04f, .06f, .08f, 1.f); glClear(GL_COLOR_BUFFER_BIT);
 	if(ui_draw_under(s)){
+		struct surface *from=NULL;
+		wl_list_for_each_reverse(v, &s->surfaces, link){if(covers(v)){from=v;break;}}
 		wl_list_for_each(v, &s->surfaces, link){
-			if(!v->cursor && surface_visible(v)){draw(v);}
+			if(v==from){from=NULL;}
+			if(!from && !v->cursor && surface_visible(v)){draw(v);}
 		}
 		if(s->cursor && s->cursor->mapped && s->pointer_focus && wl_resource_get_client(s->cursor->resource)==wl_resource_get_client(s->pointer_focus->resource)){draw(s->cursor);}
 	}

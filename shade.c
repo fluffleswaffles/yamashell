@@ -24,6 +24,7 @@ static const struct note *toast_note(struct ui *u){
 /* a notification icon in the atlas  */
 static int icon_slot(struct ui *u,const char *name){
 	int k=-1,old=0;
+	if(!u->pages[0]){return -1;}
 	for(int i=0;i<NOTE_SLOTS && k<0;i++){
 		if(!strcmp(u->nicons[i].name,name)){k=i;}
 		else if(u->nicons[i].used<u->nicons[old].used){old=i;}
@@ -35,15 +36,13 @@ static int icon_slot(struct ui *u,const char *name){
 		snprintf(c->name,sizeof(c->name),"%s",name);
 		c->ok=big && small;
 		if(c->ok){
-			int ax=cell_x(APP_SLOTS+k),ay=cell_y(APP_SLOTS+k);
-			for(int y=0;y<bs;y++){memcpy(u->pixels+((size_t)(ay+y)*ATLAS_W+ax)*4,big+(size_t)y*bs*4,(size_t)bs*4);}
-
-			for(int y=0;y<ss;y++){for(int x=0;x<ss;x++){
-				const unsigned char *p=small+((size_t)y*ss+x)*4;unsigned char *d=u->pixels+((size_t)(ay+y)*ATLAS_W+ax+bs+2+x)*4;
+			for(int i=0;i<ss*ss;i++){
+				unsigned char *p=small+(size_t)i*4;
 				float luma=p[3] ? (.3f*p[0]+.59f*p[1]+.11f*p[2])/p[3] : 0;
-				d[0]=d[1]=d[2]=d[3]=(unsigned char)(p[3]*(.35f+.65f*fminf(luma,1)));
-			}}
-			dirty_rows(u,ay,ay+bs);
+				p[0]=p[1]=p[2]=p[3]=(unsigned char)(p[3]*(.35f+.65f*fminf(luma,1)));
+			}
+			page_put(u,0,PAGE_CELLS-NOTE_SLOTS+k,0,bs,big);
+			page_put(u,0,PAGE_CELLS-NOTE_SLOTS+k,bs+2,ss,small);
 		}
 		free(big);free(small);
 	}
@@ -65,8 +64,8 @@ int note_slot(struct ui *u,const struct note *n){
 void note_icon(struct ui *u,struct layer *l,float cx,float cy,int slot,uint32_t ic,int size,float a){
 	bool small=size==20;
 	if(slot<0){ry_target(u,l);ry_icon(cx,cy,ic,size*3/4,small ? C_WHITE : C_ACCENT,small ? .9f*a : a);return;}
-	int i=APP_SLOTS+slot,ps=phys(size);
-	quad_pixels(l,cell_x(i)+(small ? phys(40)+2 : 0),cell_y(i),ps,ps,cx-ps/ui_scale/2,cy-ps/ui_scale/2,white(small ? .9f*a : a),2);
+	int ps=phys(size);
+	quad_icon(l,0,PAGE_CELLS-NOTE_SLOTS+slot,small ? phys(40)+2 : 0,ps,cx-ps/ui_scale/2,cy-ps/ui_scale/2,small ? .9f*a : a);
 }
 
 /* icon, title and one line of text, cut to the screen */

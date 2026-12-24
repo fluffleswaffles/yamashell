@@ -263,9 +263,12 @@ static void widget(struct ui *u,struct layer *l,int kind,float x,float y,float w
 	else{time_widget(u,l,x,y,w,h);}
 }
 
-static void app_tile(struct ui *u,struct layer *l,int app,float cx,float y,float w){
-	app_icon(u,l,cx-ICON/2.f,y+8,app);
+static void app_label(struct ui *u,struct layer *l,int app,float cx,float y,float w){
 	ry_target(u,l);ry_label_tint(RY_T_SUB,cx,y+8+ICON+28,w-6,u->apps[app].name,1,C_WHITE,1);
+}
+
+static void app_tile(struct ui *u,struct layer *l,int app,float cx,float y,float w){
+	app_icon(u,l,cx-ICON/2.f,y+8,app);app_label(u,l,app,cx,y,w);
 }
 
 static void draw_item(struct ui *u,struct layer *l,const struct desk_item *t,float x,float y,float w,float h){
@@ -306,8 +309,14 @@ void desk_build(struct ui *u,struct layer *home,struct layer *dock,const char *h
 	bool flipping=d->flip<FLIP_END;
 	for(int i=0;i<d->n;i++){
 		struct desk_item *t=&d->it[i];float x,y,w,h;item_rect(t,&x,&y,&w,&h);
-		if(t->t>=1 && !(t->kind==K_CLOCK && flipping)){draw_item(u,home,t,x,y,w,h);}
+		int a=t->kind==K_APP && t->t>=1 ? app_by_id(u,t->id) : -1;
+		if(a>=0){app_icon(u,home,x+(w-ICON)/2,y+(h-ICON-40)/2+8,a);}
+	}
+	for(int i=0;i<d->n;i++){
+		struct desk_item *t=&d->it[i];float x,y,w,h;item_rect(t,&x,&y,&w,&h);
 		int a=t->kind==K_APP ? app_by_id(u,t->id) : -1;
+		if(t->t>=1 && a>=0){app_label(u,home,a,x+w/2,y+(h-ICON-40)/2,SLOT);}
+		else if(t->t>=1 && t->kind!=K_APP && !(t->kind==K_CLOCK && flipping)){draw_item(u,home,t,x,y,w,h);}
 		if(t->kind==K_APP && a<0){continue;}
 		if(t->kind==K_APP){item(u,L_HOME,A_LAUNCH,a,x+(w-SLOT)/2,y+(h-ICON-40)/2,SLOT,ICON+40);}
 		else{item(u,L_HOME,A_NONE,0,x,y,w,h);}
@@ -341,12 +350,13 @@ static void draw_dock(struct ui *u,struct layer *l){
 	if(d->ndock || d->dragging){ry_target(u,l);ry_veil(bx,by,d->dock_w,DOCK_H,18,.38f,.48f);}
 	int gap;float tw;dock_layout(d,&gap,&tw);
 	int slots=d->ndock+(gap>=0);float sw=dock_slot(slots),k0=dock_shrink(slots);
-	for(int i=0;i<d->ndock;i++){
-		int a=app_by_id(u,d->dock[i]);
+	for(int k=0;k<2*d->ndock;k++){
+		int i=k%d->ndock,a=app_by_id(u,d->dock[i]);
 		if(a<0){continue;}
 		int from=l->n;float sc=k0;
-		app_tile(u,l,a,d->dock_x[i],by+2,sw/k0);
-		if(d->dock_t[i]<1){float k;landing(d->dock_t[i],&k,&sc);sc*=k0;}
+		if(k<d->ndock){app_icon(u,l,d->dock_x[i]-ICON/2.f,by+10,a);}
+		else{app_label(u,l,a,d->dock_x[i],by+2,sw/k0);}
+		if(d->dock_t[i]<1){float t;landing(d->dock_t[i],&t,&sc);sc*=k0;}
 		if(d->dragging && d->tswap==i){sc*=.88f;}
 		if(sc!=1){transform(l,from,d->dock_x[i],by+DOCK_H/2,sc,0);}
 	}

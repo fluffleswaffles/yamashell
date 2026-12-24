@@ -20,8 +20,6 @@
 #include <wayland-egl.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
-#include <ft2build.h>
-#include FT_FREETYPE_H
 #include "xdg-shell-client.h"
 #include "app.h"
 
@@ -31,13 +29,14 @@
 #define SLOTS 2048 /* glyph hash, power of two */
 #define QUADS 4096 /* per frame, the vertex buffer holds that many */
 #define TEXTURES 64
+#define TEXTURE_BYTES (1536*1024)
 
 float app_scale=1.25f;
 int app_w=512,app_h=360;
 /* 20 bytes: positions and box coords in quarter pixels, prm = half size, radius, mode*4 */
 struct vtx{int16_t x,y,u,v;uint8_t r,g,b,a;int16_t hw,hh,rad,mode;};
 struct glyph{int face,size,x,y,w,h,left,top;uint32_t cp;float adv;};
-struct tex{const unsigned char *px;GLuint id;int w,h;};
+struct tex{const unsigned char *px;GLuint id;int w,h;size_t bytes;uint32_t used;};
 static struct{
 	struct wl_display *display;
 	struct wl_compositor *compositor;
@@ -50,12 +49,13 @@ static struct{
 	struct wl_egl_window *win;
 	EGLDisplay egl;EGLSurface es;EGLContext ctx;
 	GLuint program,flat,atlas,bound,vbo,ebo;GLint ts;
-	FT_Library ft;FT_Face face[F_COUNT];
+	struct fonts fonts;bool refont;
 	struct glyph glyphs[GLYPHS];int nglyphs,slot[SLOTS],ax,ay,arow,dirty0,dirty1;
-	struct tex tex[TEXTURES];int ntex;
+	struct tex tex[TEXTURES];int ntex;size_t tex_bytes;uint32_t frames;
 	struct vtx v[QUADS*4];int nq,first;
 	int pw,ph,touch;uint32_t last;
 	bool configured,quit,redraw,moving,resized,focused,caret,activated;
+	bool suspended; /* out of sight */
 	uint32_t edited,wake,stepped;
 	bool numeric,touchscreen;
 }a={.pw=640,.ph=450,.touch=-1};
@@ -164,32 +164,42 @@ void background(void){
 	fill(cx0/app_scale,y0,(cx1-cx0)/app_scale,y1-y0,0,c0,c1,1);
 }
 
-/* textures for pictures and bitmaps, by their pixel pointer */
-static struct tex *texture(const unsigned char *px,int w,int h,bool rgb,float rad){
-	for(int i=0;i<a.ntex;i++){if(a.tex[i].px==px){return &a.tex[i];}}
-	if(a.ntex==TEXTURES){app_forget(a.tex[0].px);}
-	unsigned char *rgba=malloc((size_t)w*h*4);
-	if(!rgba){return NULL;}
-	for(int j=0;j<h;j++){
-		float qy=fabsf(j+.5f-h/2.f)-h/2.f+rad;
-		for(int i=0;i<w;i++){
-			unsigned char *d=rgba+((size_t)j*w+i)*4;
-			if(!rgb){memcpy(d,px+((size_t)j*w+i)*4,4);continue;}
-			/* rounded corners baked in, premultiplied */
-			float qx=fabsf(i+.5f-w/2.f)-w/2.f+rad,dist=qx>0 && qy>0 ? hypotf(qx,qy)-rad : fmaxf(qx,qy)-rad,cov=clampf(.5f-dist,0,1);
-			const unsigned char *p=px+((size_t)j*w+i)*3;
-			for(int k=0;k<3;k++){d[k]=(unsigned char)lroundf(p[k]*cov);}
-			d[3]=(unsigned char)lroundf(255*cov);
-		}
+static void evict(size_t bytes){
+	while(a.ntex && (a.ntex==TEXTURES || a.tex_bytes+bytes>TEXTURE_BYTES)){
+		int old=0;
+		for(int i=1;i<a.ntex;i++){if((int32_t)(a.tex[i].used-a.tex[old].used)<0){old=i;}}
+		if(a.tex[old].used==a.frames && a.ntex<TEXTURES){return;}
+		app_forget(a.tex[old].px);
 	}
+}
+
+static void pack565(uint16_t *d,const unsigned char *p,int w,int h){
+	static const unsigned char bayer[16]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+	size_t pitch=((size_t)w+1)&~(size_t)1;
+	for(int j=0;j<h;j++){for(int i=0;i<w;i++,p+=3){
+		int t=bayer[(j&3)*4+(i&3)];
+		int r=p[0]+t/2,g=p[1]+t/4,b=p[2]+t/2;
+		d[(size_t)j*pitch+i]=(uint16_t)((r>255 ? 255 : r)>>3<<11|(g>255 ? 255 : g)>>2<<5|(b>255 ? 255 : b)>>3);
+	}}
+}
+
+/* textures for pictures and bitmaps, by their pixel pointer */
+static struct tex *texture(const unsigned char *px,int w,int h,bool rgb){
+	for(int i=0;i<a.ntex;i++){if(a.tex[i].px==px){a.tex[i].used=a.frames;return &a.tex[i];}}
+	size_t bytes=(size_t)w*h*(rgb ? 2 : 4);
+	uint16_t *packed=rgb ? malloc((((size_t)w+1)&~(size_t)1)*h*2) : NULL;
+	if(rgb && !packed){return NULL;}
+	if(rgb){pack565(packed,px,w,h);}
+	evict(bytes);
 	struct tex *t=&a.tex[a.ntex++];
-	*t=(struct tex){px,0,w,h};
+	*t=(struct tex){px,0,w,h,bytes,a.frames};a.tex_bytes+=bytes;
 	flush();
 	glGenTextures(1,&t->id);glBindTexture(GL_TEXTURE_2D,t->id);a.bound=0;
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
-	free(rgba);
+	if(rgb){glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,w,h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,packed);}
+	else{glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,px);}
+	free(packed);
 	return t;
 }
 
@@ -198,7 +208,7 @@ void app_forget(const unsigned char *px){
 		if(a.tex[i].px!=px){continue;}
 		flush();
 		if(a.bound==a.tex[i].id){a.bound=0;}
-		glDeleteTextures(1,&a.tex[i].id);
+		glDeleteTextures(1,&a.tex[i].id);a.tex_bytes-=a.tex[i].bytes;
 		a.tex[i]=a.tex[--a.ntex];
 		return;
 	}
@@ -206,11 +216,11 @@ void app_forget(const unsigned char *px){
 
 static void image(float x,float y,int w,int h,const unsigned char *px,bool rgb,float rad,float al){
 	if(!px || al<=0){return;}
-	struct tex *t=texture(px,w,h,rgb,rad);
+	struct tex *t=texture(px,w,h,rgb);
 	if(!t){return;}
 	uint8_t c[4];col(C_WHITE,al,c);
 	bind(t->id,w,h);
-	quad(roundf(x*app_scale),roundf(y*app_scale),(float)w,(float)h,0,0,(float)w,(float)h,c,c,0,2);
+	quad(roundf(x*app_scale),roundf(y*app_scale),(float)w,(float)h,0,0,(float)w,(float)h,c,c,rad,2);
 }
 
 void picture(float x,float y,int w,int h,const unsigned char *rgb,float rad,float al){image(x,y,w,h,rgb,true,rad*app_scale,al);}
@@ -234,15 +244,15 @@ static void atlas_reset(void){
 static struct glyph *glyph(int face,int size,uint32_t cp){
 	unsigned h=(cp*2654435761u^(unsigned)size*40503u^(unsigned)face)&(SLOTS-1);
 	for(;a.slot[h]>=0;h=(h+1)&(SLOTS-1)){struct glyph *g=&a.glyphs[a.slot[h]];if(g->cp==cp && g->size==size && g->face==face){return g;}}
-	FT_Face f=a.face[face];
-	if(!f || FT_Set_Pixel_Sizes(f,0,size) || FT_Load_Char(f,cp,FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT)){return NULL;}
-	FT_Bitmap *b=&f->glyph->bitmap;int w=(int)b->width,gh=(int)b->rows;
+	FT_GlyphSlot f=fonts_glyph(&a.fonts,face,cp,size);
+	if(!f){return NULL;}
+	FT_Bitmap *b=&f->bitmap;int w=(int)b->width,gh=(int)b->rows;
 	if(w+1>ATLAS || gh+1>ATLAS){return NULL;}
 	if(a.ax+w+1>ATLAS){a.ax=0;a.ay+=a.arow+1;a.arow=0;}
 	/* shortcut: a full atlas starts over, fine for a few screens of text, an lru if apps get text heavy */
 	if(a.ay+gh+1>ATLAS || a.nglyphs==GLYPHS){atlas_reset();return glyph(face,size,cp);}
 	struct glyph *g=&a.glyphs[a.nglyphs];
-	*g=(struct glyph){face,size,a.ax,a.ay,w,gh,f->glyph->bitmap_left,f->glyph->bitmap_top,cp,f->glyph->advance.x/64.f};
+	*g=(struct glyph){face,size,a.ax,a.ay,w,gh,f->bitmap_left,f->bitmap_top,cp,f->advance.x/64.f};
 	if(w && gh){
 		for(int j=0;j<gh;j++){memcpy(coverage+(size_t)(a.ay+j)*ATLAS+a.ax,b->buffer+(ptrdiff_t)j*b->pitch,(size_t)w);}
 		if(a.ay<a.dirty0){a.dirty0=a.ay;}
@@ -307,10 +317,10 @@ static bool gl_init(void){
 	/* mode p.w: 0 rect (rounded box distance in pixels), 1 text (atlas coverage), 2 picture (premultiplied colour) */
 	const char *vs="attribute vec2 pos; attribute vec2 uv; attribute vec4 col; attribute vec4 prm; uniform vec2 view; uniform vec2 ts;"
 		"varying vec2 b; varying vec2 t; varying vec4 c; varying vec4 p;"
-		"void main(){gl_Position=vec4(pos.x*view.x*.25-1.,1.-pos.y*view.y*.25,0.,1.); b=uv*.25; t=uv*ts; c=col; p=prm*.25;}";
+		"void main(){gl_Position=vec4(pos.x*view.x*.25-1.,1.-pos.y*view.y*.25,0.,1.); p=prm*.25; b=uv*.25-step(1.5,p.w)*p.xy; t=uv*ts; c=col;}";
 	const char *fs="precision mediump float; uniform sampler2D tex; varying vec2 b; varying vec2 t; varying vec4 c; varying vec4 p;"
 		"void main(){vec4 g=texture2D(tex,t); vec2 q=abs(b)-p.xy+p.z; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-p.z;"
-		"vec4 a=c*mix(clamp(.5-d,0.,1.),g.a,min(p.w,1.)); gl_FragColor=mix(a,g*c.a,step(1.5,p.w));}";
+		"float k=clamp(.5-d,0.,1.); vec4 a=c*mix(k,g.a,min(p.w,1.)); gl_FragColor=mix(a,g*c.a*k,step(1.5,p.w));}";
 	const char *flat="precision mediump float; varying vec2 b; varying vec2 t; varying vec4 c; varying vec4 p; void main(){gl_FragColor=c;}";
 	GLuint v=compile(GL_VERTEX_SHADER,vs),f=compile(GL_FRAGMENT_SHADER,fs),ff=compile(GL_FRAGMENT_SHADER,flat);
 	if(v && f && ff){a.program=program(v,f);a.flat=program(v,ff);}
@@ -343,7 +353,11 @@ static bool gl_init(void){
 	return true;
 }
 
+void app_fonts(void){a.refont=a.redraw=true;}
+
 static bool frame(void){
+	a.frames++;
+	if(a.refont){a.refont=false;if(fonts_load(&a.fonts)){atlas_reset();}}
 	uint32_t now=app_ms();
 	float dt=a.last ? fminf((now-a.last)/1000.f,.1f) : 1/60.f;
 	a.moving=app_step(dt);
@@ -455,7 +469,7 @@ static const struct wl_seat_listener seat_listener={.capabilities=capabilities,.
 static void global(void *data,struct wl_registry *r,uint32_t id,const char *iface,uint32_t version){
 	(void)data;
 	if(!strcmp(iface,"wl_compositor")){a.compositor=wl_registry_bind(r,id,&wl_compositor_interface,4);}
-	else if(!strcmp(iface,"xdg_wm_base")){a.wm=wl_registry_bind(r,id,&xdg_wm_base_interface,1);}
+	else if(!strcmp(iface,"xdg_wm_base")){a.wm=wl_registry_bind(r,id,&xdg_wm_base_interface,version<6 ? version : 6);}
 	else if(!strcmp(iface,"wl_seat") && !a.seat){a.seat=wl_registry_bind(r,id,&wl_seat_interface,version<5 ? version : 5);wl_seat_add_listener(a.seat,&seat_listener,NULL);}
 }
 
@@ -470,21 +484,17 @@ static void top_configure(void *data,struct xdg_toplevel *t,int32_t w,int32_t h,
 	(void)data;(void)t;
 	/* the shell takes ACTIVATED away while its own UI (shade, menus, lock, calls) is over the window */
 	bool on=false;uint32_t *st;
-	wl_array_for_each(st,states){if(*st==XDG_TOPLEVEL_STATE_ACTIVATED){on=true;}}
-	if(on!=a.activated){a.activated=on;a.redraw=true;}
+	a.suspended=false;
+	wl_array_for_each(st,states){if(*st==XDG_TOPLEVEL_STATE_ACTIVATED){on=true;}else if(*st==XDG_TOPLEVEL_STATE_SUSPENDED){a.suspended=true;}}
+	if(on!=a.activated){a.activated=on;a.redraw=true;a.refont|=on;}
 	if(w>0 && h>0 && (w!=a.pw || h!=a.ph)){a.pw=w;a.ph=h;a.resized=a.win!=NULL;}
 	app_w=(int)lroundf(a.pw/app_scale);app_h=(int)lroundf(a.ph/app_scale);
 }
 
+static void top_bounds(void *data,struct xdg_toplevel *t,int32_t w,int32_t h){(void)data;(void)t;(void)w;(void)h;}
+static void top_capabilities(void *data,struct xdg_toplevel *t,struct wl_array *c){(void)data;(void)t;(void)c;}
 static void top_close(void *data,struct xdg_toplevel *t){(void)data;(void)t;a.quit=true;}
-static const struct xdg_toplevel_listener top_listener={.configure=top_configure,.close=top_close};
-
-static FT_Face font(const char *env,const char *path){
-	FT_Face f=NULL;
-	if(getenv(env)){path=getenv(env);}
-	if(FT_New_Face(a.ft,path,0,&f)){fprintf(stderr,"yamashell app: no font %s\n",path);return NULL;}
-	return f;
-}
+static const struct xdg_toplevel_listener top_listener={.configure=top_configure,.close=top_close,.configure_bounds=top_bounds,.wm_capabilities=top_capabilities};
 
 static bool egl_init(const char *id){
 	static const EGLint cfg_attr[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_RED_SIZE,5,EGL_GREEN_SIZE,6,EGL_BLUE_SIZE,5,EGL_NONE};
@@ -498,6 +508,20 @@ static bool egl_init(const char *id){
 	if(a.ctx==EGL_NO_CONTEXT || a.es==EGL_NO_SURFACE || !eglMakeCurrent(a.egl,a.es,a.es,a.ctx)){fprintf(stderr,"%s: no egl surface %#x\n",id,eglGetError());return false;}
 	if(!gl_init()){fprintf(stderr,"%s: no gl program\n",id);return false;}
 	return true;
+}
+
+static void egl_finish(void){
+	if(a.es!=EGL_NO_SURFACE && a.ctx!=EGL_NO_CONTEXT){
+		while(a.ntex){app_forget(a.tex[0].px);}
+		glDeleteTextures(1,&a.atlas);glDeleteBuffers(1,&a.vbo);glDeleteBuffers(1,&a.ebo);
+		glDeleteProgram(a.program);glDeleteProgram(a.flat);
+	}
+	eglMakeCurrent(a.egl,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+	if(a.es!=EGL_NO_SURFACE){eglDestroySurface(a.egl,a.es);}
+	if(a.ctx!=EGL_NO_CONTEXT){eglDestroyContext(a.egl,a.ctx);}
+	if(a.win){wl_egl_window_destroy(a.win);}
+	a.es=EGL_NO_SURFACE;a.ctx=EGL_NO_CONTEXT;a.win=NULL;
+	a.program=a.flat=a.atlas=a.vbo=a.ebo=a.bound=0;a.moving=a.resized=false;
 }
 
 /* events without blocking, while frames run */
@@ -521,11 +545,7 @@ int app_run(const char *title,const char *id){
 	wl_registry_add_listener(registry,&registry_listener,NULL);
 	wl_display_roundtrip(a.display);
 	if(!a.compositor || !a.wm){fprintf(stderr,"%s: compositor lacks xdg-shell\n",id);return 1;}
-	if(!FT_Init_FreeType(&a.ft)){
-		a.face[F_TEXT]=font("YAMASHELL_FONT",ASSETS "Ubuntu-Regular.ttf");
-		a.face[F_LIGHT]=font("YAMASHELL_FONT_LIGHT",ASSETS "Ubuntu-Light.ttf");
-		a.face[F_ICON]=font("YAMASHELL_ICONS",ASSETS "MaterialIcons-Regular.ttf");
-	}
+	fonts_load(&a.fonts);
 	xdg_wm_base_add_listener(a.wm,&wm_listener,NULL);
 	a.surface=wl_compositor_create_surface(a.compositor);
 	struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(a.wm,a.surface);
@@ -539,8 +559,10 @@ int app_run(const char *title,const char *id){
 	int ret=a.configured && egl_init(id) ? 0 : 1;
 	/* the swap waits for the compositor's frame callback, that paces the animation */
 	while(!ret && !a.quit && !stopping){
-		if(a.redraw || a.moving){
+		if(a.suspended && a.win){egl_finish();wl_display_flush(a.display);}
+		if((a.redraw || a.moving) && !a.suspended){
 			pump();
+			if(!a.win && !egl_init(id)){egl_finish();usleep(200000);continue;} /* the VC is full: the shell still shows the shot */
 			if(!frame()){fprintf(stderr,"%s: swap failed %#x\n",id,eglGetError());ret=1;}
 		}
 		else{
@@ -562,22 +584,14 @@ int app_run(const char *title,const char *id){
 			if(!ready || woken || now-a.stepped>=1000){
 				if(woken){a.wake=0;}
 				float dt=(now-a.stepped)/1000.f;a.stepped=now;
-				a.redraw=app_step(dt) || (blink && !ready);
+				a.redraw|=app_step(dt) || (blink && !ready);
 			}
 		}
 	}
-	if(a.egl!=EGL_NO_DISPLAY){
-		while(a.ntex){app_forget(a.tex[0].px);}
-		eglMakeCurrent(a.egl,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
-		if(a.es!=EGL_NO_SURFACE){eglDestroySurface(a.egl,a.es);}
-		if(a.ctx!=EGL_NO_CONTEXT){eglDestroyContext(a.egl,a.ctx);}
-		eglTerminate(a.egl);
-	}
-	if(a.win){wl_egl_window_destroy(a.win);}
+	if(a.egl!=EGL_NO_DISPLAY){egl_finish();eglTerminate(a.egl);}
 	xdg_toplevel_destroy(top);xdg_surface_destroy(xdg);wl_surface_destroy(a.surface);
 	wl_display_disconnect(a.display);
 	xkb_state_unref(a.keys);xkb_keymap_unref(a.keymap);xkb_context_unref(a.xkb);
-	for(int i=0;i<F_COUNT;i++){if(a.face[i]){FT_Done_Face(a.face[i]);}}
-	if(a.ft){FT_Done_FreeType(a.ft);}
+	fonts_free(&a.fonts);
 	return ret;
 }

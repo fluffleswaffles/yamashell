@@ -44,6 +44,8 @@ struct surface{
 	bool rgb565, vc;
 	bool mapped, opaque, configured, acked, cursor;
 	bool activated;
+	bool suspended;uint32_t suspended_at; /* told to let its buffers go, the shell shows the shot until it draws again */
+	struct shot{GLuint texture;uint32_t id0,id1;} shot;
 	bool subsurface, sync, cached, position_pending, place_pending, above;
 	uint32_t configure_serial, configure_base;
 };
@@ -109,6 +111,8 @@ bool surface_visible(struct surface *v);
 void surface_focus(struct surface *v);
 void surface_focus_next(struct server *s);
 void surface_activate(struct server *s, bool on);
+void surface_suspend(struct surface *v, bool on);
+struct surface *surface_root(struct surface *v);
 /* a new status bar height: windows move below it and get the new size */
 void surface_inset(struct server *s, int inset);
 void surface_restack(struct surface *v,struct surface *sibling,bool above);
@@ -159,6 +163,7 @@ void ui_init(struct server *s);
 void ui_finish(struct server *s);
 bool ui_key(struct server *s, uint32_t key, uint32_t state);
 bool ui_touch(struct server *s, int id, double x, double y, int state);
+void ui_lifecycle(struct server *s);
 bool ui_draw_under(struct server *s);
 void ui_draw_over(struct server *s);
 bool ui_animating(struct server *s);
@@ -188,5 +193,7 @@ bool renderer_frame(struct server *s);
 void renderer_quad(struct server *s, float l, float t, float r, float b, bool opaque);
 void renderer_thumb(struct surface *v, float x, float y, float w, float h, float a);
 void renderer_drop(struct surface *v);
+void renderer_shot(struct surface *v);
+void renderer_shot_drop(struct surface *v);
 void renderer_finish(struct server *s);
 #endif

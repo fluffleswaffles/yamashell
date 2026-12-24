@@ -1577,7 +1577,15 @@ msgstr ""
 msgid "Color accent"
 msgstr ""
 
-#: apps/settings/settings.c:263
+#: apps/settings/settings.c:275
+msgid "Fonts show up here"
+msgstr ""
+
+#: apps/settings/settings.c:280 apps/settings/settings.c:329
+msgid "Font"
+msgstr ""
+
+#: apps/settings/settings.c:303
 msgid "Keyboard version"
 msgstr ""
 
@@ -1629,7 +1637,11 @@ msgstr ""
 msgid "Shell and app colors"
 msgstr ""
 
-#: apps/settings/settings.c:290
+#: apps/settings/settings.c:329
+msgid "Shell and app text"
+msgstr ""
+
+#: apps/settings/settings.c:331
 msgid "Layouts and one-touch keys"
 msgstr ""
 

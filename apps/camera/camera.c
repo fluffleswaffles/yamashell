@@ -28,6 +28,7 @@
 #define TORCH "/sys/class/leds/e6:white:torch/brightness"
 #define QUALITY 97
 #define NIGHT_SHOTS 4
+#define AWAY_MS 5000
 enum{S_OFF,S_STARTING,S_ON,S_FAILED};
 enum{B_SWITCH,B_NIGHT,B_SHUTTER,B_FLASH,B_TORCH,B_VIDEO};
 #define ARG(i) ((void *)(intptr_t)(i))
@@ -41,6 +42,7 @@ static bool running_thread,torch,night,flash;
 static pthread_t shot_thread,stop_thread;
 static bool shot_joinable,stop_joinable,video;
 static _Atomic bool recording;
+static bool finishing;static uint32_t away_at;
 static uint32_t record_at;
 static _Atomic bool busy;
 static char status[160];
@@ -97,29 +99,23 @@ static void send_zoom(void){
 	if(++zoom_failed>=3){zoom_failed=0;zoom=zoom_sent;say(_("The camera refused the zoom"),"");app_redraw();}
 }
 
-static void switch_camera(void){
-	if(state==S_STARTING || busy){return;}
-	if(state==S_ON){
-		struct vccam_view off={0};
-		if(ioctl(fd,VCCAM_IOC_VIEW,&off) || ioctl(fd,VCCAM_IOC_STOP)){
-			snprintf(failure,sizeof(failure),_("The camera did not stop (%s). Restart the phone if it stays so."),strerror(errno));
-			state=S_FAILED;return;
-		}
-		shown=off;
+static bool halt(void){
+	if(state!=S_ON){return true;}
+	struct vccam_view off={0};
+	if(ioctl(fd,VCCAM_IOC_VIEW,&off) || ioctl(fd,VCCAM_IOC_STOP)){
+		snprintf(failure,sizeof(failure),_("The camera did not stop (%s). Restart the phone if it stays so."),strerror(errno));
+		state=S_FAILED;return false;
 	}
+	shown=off;state=S_OFF;return true;
+}
+
+static void switch_camera(void){
+	if(state==S_STARTING || busy || !halt()){return;}
 	camera=camera==VCCAM_REAR ? VCCAM_FRONT : VCCAM_REAR;video=false;begin();
 }
 
 static void switch_video(void){
-	if(state==S_STARTING || busy){return;}
-	if(state==S_ON){
-		struct vccam_view off={0};
-		if(ioctl(fd,VCCAM_IOC_VIEW,&off) || ioctl(fd,VCCAM_IOC_STOP)){
-			snprintf(failure,sizeof(failure),_("The camera did not stop (%s). Restart the phone if it stays so."),strerror(errno));
-			state=S_FAILED;return;
-		}
-		shown=off;
-	}
+	if(state==S_STARTING || busy || !halt()){return;}
 	video=!video;camera=VCCAM_REAR;begin();
 }
 
@@ -198,19 +194,32 @@ static void *record(void *arg){
 }
 static void *stop_record(void *arg){(void)arg;struct vccam_record r={0};ioctl(fd,VCCAM_IOC_RECORD,&r);return NULL;}
 
-static void shutter(void){
-	if(video && recording){
-		haptics_play(HAPTIC_OFF);say(_("Stopping"),"");
-		if(stop_joinable){pthread_join(stop_thread,NULL);stop_joinable=false;}
-		stop_joinable=!pthread_create(&stop_thread,NULL,stop_record,NULL);
+static void finish_record(void){
+	say(_("Stopping"),"");
+	if(stop_joinable){pthread_join(stop_thread,NULL);stop_joinable=false;}
+	finishing=stop_joinable=!pthread_create(&stop_thread,NULL,stop_record,NULL);
+}
+
+static void presence(void){
+	if(fd<0){return;}
+	if(app_focused() && app_activated()){
+		away_at=0;
+		if(state==S_OFF){begin();}
 		return;
 	}
+	if(!away_at){away_at=app_ms()|1;}
+	if(recording && !finishing && !app_focused()){finish_record();}
+	if(state==S_ON && !busy && (!app_focused() || (int32_t)(app_ms()-away_at)>AWAY_MS)){halt();}
+}
+
+static void shutter(void){
+	if(video && recording){haptics_play(HAPTIC_OFF);finish_record();return;}
 	if(state!=S_ON || busy){haptics_play(HAPTIC_REJECT);return;}
 	haptics_play(HAPTIC_CLICK);
 	if(shot_joinable){pthread_join(shot_thread,NULL);shot_joinable=false;}
 	busy=true;
 	if(video){
-		recording=true;record_at=app_ms();say(_("Recording"),"");
+		recording=true;finishing=false;record_at=app_ms();say(_("Recording"),"");
 		if(pthread_create(&shot_thread,NULL,record,NULL)){recording=false;busy=false;say(_("No thread for the video"),"");return;}
 		shot_joinable=true;return;
 	}
@@ -239,9 +248,10 @@ static void tool_tap(ryui_node *n,void *data){(void)n;act(INT(data));}
 
 /* the viewfinder's backdrop, 4:3 in the canvas: the preview is a VC layer under it */
 static void viewfinder(float x,float y,float w,float h){
-	fw=fminf(w,h*4/3.f);fh=fw*3/4.f;fx=x+(w-fw)/2;fy=y+(h-fh)/2;
+	float shape=video ? 16/9.f : 4/3.f;
+	fw=fminf(w,h*shape);fh=fw/shape;fx=x+(w-fw)/2;fy=y+(h-fh)/2;
 	ry_fill(fx,fy,fw,fh,8,0x111111,0x050505,1);
-	if(state==S_STARTING){
+	if(state==S_STARTING || state==S_OFF){
 		ry_spinner(fx+fw/2,fy+fh/2,22,spin,1);
 		ry_label_fit(RY_T_BODY,fx+fw/2,fy+fh/2+52,fw-24,video ? _("Starting the video camera") : camera==VCCAM_REAR ? _("Starting the camera") : _("Starting the front camera"),1,1);
 	}else if(state==S_FAILED){
@@ -290,13 +300,16 @@ static unsigned seen;
 
 bool app_step(float dt){
 	bool moving=false;
+	presence();
 	if(state==S_STARTING || (busy && !recording)){spin+=dt*4;moving=true;}
 	if(recording){
 		static uint32_t shown_s=~0u;uint32_t sec=(app_ms()-record_at)/1000;
 		if(sec!=shown_s){shown_s=sec;char t[16];snprintf(t,sizeof(t),"%u:%02u",sec/60,sec%60);say(_("Recording %s"),t);}
 	}
+	static uint32_t said;
 	if(status[0] && !busy && app_ms()-status_at>4000){status[0]=0;moving=true;}
-	else if(status[0]){moving=true;}
+	else if(status[0] && status_at!=said){said=status_at;moving=true;}
+	if(recording){app_wake(finishing ? 100 : 1000-(app_ms()-record_at)%1000);}
 	unsigned now=state|busy<<2|recording<<3|torch<<4|night<<5|flash<<6|video<<7;
 	if(now!=seen){seen=now;ryui_refresh();}
 	update_view();send_zoom();
@@ -317,13 +330,12 @@ int main(void){
 	for(size_t i=0;i<sizeof(crashes)/sizeof(*crashes);i++){signal(crashes[i],torch_crash);}
 	fd=open("/dev/vc-camera",O_RDWR|O_CLOEXEC);
 	if(fd<0){snprintf(failure,sizeof(failure),"%s",errno==EBUSY ? _("Another app has the camera.") : _("The camera driver (vc-camera) is not loaded."));state=S_FAILED;}
-	else{begin();}
 	ryui_node *p=ryui_page(NULL,false);
 	ryui_page_bare(p);ryui_page_build(p,build,NULL);ryui_push(p);
 	int result=app_run(_("Camera"),"yamashell-camera");
 	if(fd>=0 && shown.on){struct vccam_view off={0};ioctl(fd,VCCAM_IOC_VIEW,&off);}
 	if(running_thread){pthread_join(thread,NULL);}
-	if(recording && !stop_joinable){stop_joinable=!pthread_create(&stop_thread,NULL,stop_record,NULL);}
+	if(recording && !finishing){finish_record();}
 	if(stop_joinable){pthread_join(stop_thread,NULL);}
 	if(shot_joinable){pthread_join(shot_thread,NULL);}
 	if(torch){set_torch(false);}

@@ -31,24 +31,19 @@ static struct glyph *glyph(struct ui *u,int face,uint32_t cp,int size){
 		if(g->cp==cp && g->size==size && g->face==face){return g;}
 		slot=(slot+1u)&1023u;
 	}
-	FT_Face f=u->face[face];
-	if(!f){f=u->face[F_TEXT];}
-	if(!f){return NULL;}
 	if(u->nglyphs==(int)(sizeof(u->glyphs)/sizeof(*u->glyphs))){u->glyphs_full=true;return NULL;}
-	FT_Set_Pixel_Sizes(f,0,size);
-	if(FT_Load_Char(f,cp,FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT)){return NULL;}
-	FT_GlyphSlot g=f->glyph;FT_Bitmap *b=&g->bitmap;
+	FT_GlyphSlot g=fonts_glyph(&u->fonts,face,cp,size);
+	if(!g){return NULL;}
+	FT_Bitmap *b=&g->bitmap;
 	int w=(int)b->width,h=(int)b->rows;
+	if(w+1>ATLAS_W || h+1>ATLAS_H){return NULL;}
 	if(u->ax+w+1>ATLAS_W){u->ax=0;u->ay+=u->arow+1;u->arow=0;}
-	if(u->ay+h+1>GLYPHS_H){u->glyphs_full=true;return NULL;}
+	if(u->ay+h+1>ATLAS_H){u->glyphs_full=true;return NULL;}
 	int idx=u->nglyphs++;
 	struct glyph *gl=&u->glyphs[idx];
 	*gl=(struct glyph){cp,face,size,u->ax,u->ay,w,h,g->bitmap_left,g->bitmap_top,(int)((g->advance.x+32)>>6)};
 	u->glyph_map[slot]=(int16_t)idx;
-	for(int y=0;y<h;y++){for(int x=0;x<w;x++){
-		unsigned char *d=u->pixels+((size_t)(u->ay+y)*ATLAS_W+u->ax+x)*4;
-		d[0]=d[1]=d[2]=255;d[3]=b->buffer[y*b->pitch+x];
-	}}
+	for(int y=0;y<h;y++){memcpy(u->pixels+(size_t)(u->ay+y)*ATLAS_W+u->ax,b->buffer+y*b->pitch,(size_t)w);}
 	dirty_rows(u,u->ay,u->ay+h);
 	u->ax+=w+1;if(h>u->arow){u->arow=h;}
 	return gl;
@@ -57,46 +52,54 @@ static struct glyph *glyph(struct ui *u,int face,uint32_t cp,int size){
 void ui_glyphs_reset(struct ui *u){
 	memset(u->glyph_map,-1,sizeof(u->glyph_map));
 	u->nglyphs=0;u->ax=u->ay=u->arow=0;u->glyphs_full=false;
-	memset(u->pixels,0,(size_t)ATLAS_W*GLYPHS_H*4);
-	dirty_rows(u,0,GLYPHS_H);
-}
-
-void ui_atlas_reset(struct ui *u){
-	ui_glyphs_reset(u);
-	memset(u->nicons,0,sizeof(u->nicons));
-	memset(u->pixels,0,(size_t)ATLAS_W*ATLAS_H*4);
+	memset(u->pixels,0,(size_t)ATLAS_W*ATLAS_H);
 	dirty_rows(u,0,ATLAS_H);
 }
 
 /* geometry */
+static void run_for(struct layer *l,int tex){
+	if(!l->n){l->nr=0;}
+	struct run *r=l->nr ? &l->r[l->nr-1] : NULL;
+	if(r && (tex<0 || r->tex==tex)){return;}
+	if(r && r->tex<0){r->tex=tex;return;}
+	if(l->nr==l->rcap){l->rcap=l->rcap ? l->rcap*2 : 16;l->r=realloc(l->r,sizeof(*l->r)*(size_t)l->rcap);if(!l->r){abort();}}
+	l->r[l->nr++]=(struct run){tex,l->n,0,0,0,0};
+}
+
 static void push(struct layer *l,struct vtx v){
 	if(l->n==l->cap){l->cap=l->cap ? l->cap*2 : 256;l->v=realloc(l->v,sizeof(*l->v)*l->cap);if(!l->v){abort();}}
 	l->v[l->n++]=v;
+}
+
+static void quad(struct layer *l,int tex,struct vtx tl,struct vtx tr,struct vtx bl,struct vtx br){
+	run_for(l,tex);
+	push(l,tl);push(l,tr);push(l,bl);push(l,tr);push(l,br);push(l,bl);
 }
 
 void rect(struct layer *l,float x,float y,float w,float h,float rad,struct col a,struct col b){
 	float hw=w/2,hh=h/2;
 	struct vtx tl={x,y,-hw,-hh,a.r,a.g,a.b,a.a,hw,hh,rad,0},tr={x+w,y,hw,-hh,a.r,a.g,a.b,a.a,hw,hh,rad,0};
 	struct vtx bl={x,y+h,-hw,hh,b.r,b.g,b.b,b.a,hw,hh,rad,0},br={x+w,y+h,hw,hh,b.r,b.g,b.b,b.a,hw,hh,rad,0};
-	push(l,tl);push(l,tr);push(l,bl);push(l,tr);push(l,br);push(l,bl);
+	quad(l,-1,tl,tr,bl,br);
 }
 
 /* mode 1 = atlas alpha tinted by c (text), 2 = atlas colour faded by c.a (icons) */
-static void quad_uv(struct layer *l,float u0,float v0,float u1,float v1,float x,float y,float w,float h,struct col c,float mode){
+static void quad_uv(struct layer *l,int tex,float u0,float v0,float u1,float v1,float x,float y,float w,float h,struct col c,float mode){
 	struct vtx tl={x,y,u0,v0,c.r,c.g,c.b,c.a,0,0,0,mode},tr={x+w,y,u1,v0,c.r,c.g,c.b,c.a,0,0,0,mode};
 	struct vtx bl={x,y+h,u0,v1,c.r,c.g,c.b,c.a,0,0,0,mode},br={x+w,y+h,u1,v1,c.r,c.g,c.b,c.a,0,0,0,mode};
-	push(l,tl);push(l,tr);push(l,bl);push(l,tr);push(l,br);push(l,bl);
+	quad(l,tex,tl,tr,bl,br);
 }
 
-void quad_atlas(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,float w,float h,struct col c,float mode){
-	quad_uv(l,(float)ax/ATLAS_W,(float)ay/ATLAS_H,(float)(ax+aw)/ATLAS_W,(float)(ay+ah)/ATLAS_H,x,y,w,h,c,mode);
+void quad_icon(struct layer *l,int page,int cell,int dx,int size,float x,float y,float a){
+	int ax=cell_x(cell)+dx,ay=cell_y(cell);
+	quad_uv(l,1+page,(float)ax/ATLAS_W,(float)ay/PAGE_H,(float)(ax+size)/ATLAS_W,(float)(ay+size)/PAGE_H,
+		roundf(x*ui_scale)/ui_scale,roundf(y*ui_scale)/ui_scale,size/ui_scale,size/ui_scale,white(a),2);
 }
 
-void quad_pixels(struct layer *l,int ax,int ay,int aw,int ah,float x,float y,struct col c,float mode){
-	quad_atlas(l,ax,ay,aw,ah,roundf(x*ui_scale)/ui_scale,roundf(y*ui_scale)/ui_scale,aw/ui_scale,ah/ui_scale,c,mode);
+static void quad_glyph(struct layer *l,struct glyph *g,float px,float py,struct col c){
+	quad_uv(l,0,(float)g->x/ATLAS_W,(float)g->y/ATLAS_H,(float)(g->x+g->w)/ATLAS_W,(float)(g->y+g->h)/ATLAS_H,px/ui_scale,py/ui_scale,g->w/ui_scale,g->h/ui_scale,c,1);
 }
 
-static void quad_glyph(struct layer *l,struct glyph *g,float px,float py,struct col c){quad_atlas(l,g->x,g->y,g->w,g->h,px/ui_scale,py/ui_scale,g->w/ui_scale,g->h/ui_scale,c,1);}
 static float measure(struct ui *u,int face,const char *s,int size){
 	float w=0;int ps=phys(size);
 	while(*s){struct glyph *g=glyph(u,face,utf8(&s),ps);if(g){w+=g->adv;}}
@@ -127,7 +130,7 @@ void text_fold(struct ui *u,struct layer *l,int face,float x,float y,const char 
 		float gy=(py-g->top)/ui_scale,gh=g->h/ui_scale,y0=half ? fmaxf(gy,hinge) : gy,y1=half ? gy+gh : fminf(gy+gh,hinge);
 		if(g->w && g->h && y1>y0){
 			float v0=(float)g->y/ATLAS_H,dv=(float)g->h/ATLAS_H;
-			quad_uv(l,(float)g->x/ATLAS_W,v0+(y0-gy)/gh*dv,(float)(g->x+g->w)/ATLAS_W,v0+(y1-gy)/gh*dv,
+			quad_uv(l,0,(float)g->x/ATLAS_W,v0+(y0-gy)/gh*dv,(float)(g->x+g->w)/ATLAS_W,v0+(y1-gy)/gh*dv,
 				(px+g->left)/ui_scale,hinge+(y0-hinge)*k,g->w/ui_scale,(y1-y0)*k,c,1);
 		}
 		px+=g->adv;
@@ -158,6 +161,83 @@ void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h
 	if(u->nitems<(int)(sizeof(u->items)/sizeof(*u->items))){u->items[u->nitems++]=(struct item){layer,act,arg,x,y,w,h,-1};}
 }
 
+static GLuint texture(GLint filter){
+	GLuint id;
+	glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,filter);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,filter);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	return id;
+}
+
+void ui_atlas_create(struct ui *u){
+	u->atlas=texture(GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,ATLAS_W,ATLAS_H,0,GL_ALPHA,GL_UNSIGNED_BYTE,NULL);
+}
+
+void ui_atlas_upload(struct ui *u){
+	int y0=u->dirty_y0,y1=u->dirty_y1;
+	u->dirty_y0=ATLAS_H;u->dirty_y1=0;
+	if(y1<=y0){return;}
+	glBindTexture(GL_TEXTURE_2D,u->atlas);
+	glTexSubImage2D(GL_TEXTURE_2D,0,0,y0,ATLAS_W,y1-y0,GL_ALPHA,GL_UNSIGNED_BYTE,u->pixels+(size_t)y0*ATLAS_W);
+}
+
+#ifdef YAMASHELL_HOST
+static bool vc_failed(void){return glGetError()!=GL_NO_ERROR;}
+#else
+extern GLenum vcglError(void) __attribute__((weak));
+static bool vc_failed(void){return vcglError && vcglError()!=GL_NO_ERROR;}
+#endif
+
+static void place(int n,int *page,int *cell){
+	int first=PAGE_CELLS-NOTE_SLOTS;
+	*page=n<first ? 0 : 1+(n-first)/PAGE_CELLS;*cell=n<first ? n : (n-first)%PAGE_CELLS;
+}
+
+void page_put(struct ui *u,int page,int cell,int dx,int size,const unsigned char *rgba){
+	glBindTexture(GL_TEXTURE_2D,u->pages[page]);
+	glTexSubImage2D(GL_TEXTURE_2D,0,cell_x(cell)+dx,cell_y(cell),size,size,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+}
+
+bool icon_cell(struct ui *u,struct app *a,int *page,int *cell){
+	bool given=!a->slot;
+	if(given){
+		place(u->ncells,page,cell);
+		if(*page>=PAGES){return false;}
+		a->slot=++u->ncells;
+	}
+	place(a->slot-1,page,cell);
+	if(given && u->pages[*page]){page_put(u,*page,*cell,0,phys(ICON),a->icon);}
+	return true;
+}
+
+bool page_ready(struct ui *u,int page){
+	GLuint *g=&u->pages[page];uint32_t now=milliseconds();
+	if(*g){return true;}
+	if(u->page_retry && now-u->page_retry<250){return false;}
+	vc_failed();
+	*g=texture(GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,ATLAS_W,PAGE_H,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+	if(vc_failed()){glDeleteTextures(1,g);*g=0;u->page_retry=now|1;return false;}
+	u->page_retry=0;
+	for(int i=0;i<u->napps;i++){
+		struct app *a=&u->apps[i];int p,c;
+		if(!a->slot || !a->icon){continue;}
+		place(a->slot-1,&p,&c);
+		if(p==page){page_put(u,p,c,0,phys(ICON),a->icon);}
+	}
+	return true;
+}
+
+void pages_trim(struct ui *u){
+	for(int i=1;i<PAGES;i++){if(u->pages[i]){glDeleteTextures(1,&u->pages[i]);u->pages[i]=0;}}
+}
+
+void pages_drop(struct ui *u){
+	for(int i=0;i<PAGES;i++){if(u->pages[i]){glDeleteTextures(1,&u->pages[i]);u->pages[i]=0;}}
+	memset(u->nicons,0,sizeof(u->nicons));
+}
+
 static void frost(struct ui *u,const unsigned char *rgb){
 	int fw=screen_w/4,fh=screen_h/4;
 	float *a=calloc((size_t)fw*fh*3,sizeof(float)),*b=calloc((size_t)fw*fh*3,sizeof(float));
@@ -184,9 +264,7 @@ static void frost(struct ui *u,const unsigned char *rgb){
 		px[i*3]=(unsigned char)fminf(r,255);px[i*3+1]=(unsigned char)fminf(g,255);px[i*3+2]=(unsigned char)fminf(bl,255);
 	}
 	if(u->frost){glDeleteTextures(1,&u->frost);}
-	glGenTextures(1,&u->frost);glBindTexture(GL_TEXTURE_2D,u->frost);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	u->frost=texture(GL_LINEAR);
 	glPixelStorei(GL_UNPACK_ALIGNMENT,1);
 	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,px);
 	glPixelStorei(GL_UNPACK_ALIGNMENT,4);
@@ -212,9 +290,7 @@ void wallpaper(struct ui *u){
 		for(int i=0;i<screen_w*screen_h;i++){px[i]=0x18e5;}
 	}
 	if(u->wall){glDeleteTextures(1,&u->wall);}
-	glGenTextures(1,&u->wall);glBindTexture(GL_TEXTURE_2D,u->wall);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	u->wall=texture(GL_NEAREST);
 	glPixelStorei(GL_UNPACK_ALIGNMENT,2);
 	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,screen_w,screen_h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,px);
 	glPixelStorei(GL_UNPACK_ALIGNMENT,4);
@@ -231,13 +307,34 @@ static void attribs(const struct vtx *base){
 	glVertexAttribPointer(3,4,GL_FLOAT,GL_FALSE,sizeof(struct vtx),(const void *)(p+offsetof(struct vtx,hw)));
 }
 
+void layer_boxes(struct layer *l){
+	for(int i=0;i<l->nr;i++){
+		struct run *r=&l->r[i];int end=i+1<l->nr ? r[1].start : l->n;
+		r->x0=r->y0=1e9f;r->x1=r->y1=-1e9f;
+		for(int k=r->start;k<end;k++){
+			const struct vtx *v=&l->v[k];
+			r->x0=fminf(r->x0,v->x);r->y0=fminf(r->y0,v->y);r->x1=fmaxf(r->x1,v->x);r->y1=fmaxf(r->y1,v->y);
+		}
+	}
+}
+
+static void draw_run(struct ui *u,const struct layer *l,int i,int n){
+	const struct run *r=&l->r[i];
+	if(r->tex>0 && !page_ready(u,r->tex-1)){return;}
+	glBindTexture(GL_TEXTURE_2D,r->tex>0 ? u->pages[r->tex-1] : u->atlas);
+	glDrawArrays(GL_TRIANGLES,r->start,(i+1<l->nr ? r[1].start : n)-r->start);
+}
+
 void draw_layer(struct ui *u,int l,float x,float y){
 	struct layer *ly=&u->layers[l];
 	if(!ly->drawn){return;}
 	glUniform2f(u->off,x,y);
 	glBindBuffer(GL_ARRAY_BUFFER,ly->vbo);
 	attribs(NULL);
-	glDrawArrays(GL_TRIANGLES,0,ly->drawn);
+	for(int i=0;i<ly->nr;i++){
+		const struct run *r=&ly->r[i];
+		if(r->x1+x>0 && r->y1+y>0 && r->x0+x<ui_w && r->y0+y<ui_h){draw_run(u,ly,i,ly->drawn);}
+	}
 	glBindBuffer(GL_ARRAY_BUFFER,0);
 }
 
@@ -248,7 +345,7 @@ void draw_dynamic(struct ui *u,struct layer *l){
 	glBindBuffer(GL_ARRAY_BUFFER,l->vbo);
 	glBufferData(GL_ARRAY_BUFFER,sizeof(*l->v)*l->n,l->v,GL_STREAM_DRAW);
 	attribs(NULL);
-	glDrawArrays(GL_TRIANGLES,0,l->n);
+	for(int i=0;i<l->nr;i++){draw_run(u,l,i,l->n);}
 	glBindBuffer(GL_ARRAY_BUFFER,0);
 }
 
@@ -256,10 +353,14 @@ void begin(struct server *s){
 	struct ui *u=s->ui;
 	glUseProgram(u->program);
 	glEnableVertexAttribArray(2);glEnableVertexAttribArray(3);
-	glBindTexture(GL_TEXTURE_2D,u->atlas);
 }
 
 void end(struct server *s){
 	glDisableVertexAttribArray(2);glDisableVertexAttribArray(3);
 	glUseProgram(s->program);
+}
+
+void layer_free(struct layer *l){
+	if(l->vbo){glDeleteBuffers(1,&l->vbo);}
+	free(l->v);free(l->r);
 }

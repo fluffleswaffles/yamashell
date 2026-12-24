@@ -86,22 +86,36 @@ void surface_focus(struct surface *v){
 	struct wl_list group;wl_list_init(&group);
 	struct surface *child,*tmp;
 	wl_list_for_each_safe(child,tmp,&s->surfaces,link){
-		struct surface *root=child;while(root->parent){root=root->parent;}
-		if(root==v){wl_list_remove(&child->link);wl_list_insert(group.prev,&child->link);}
+		if(surface_root(child)==v){wl_list_remove(&child->link);wl_list_insert(group.prev,&child->link);}
 	}
 	wl_list_insert_list(s->surfaces.prev,&group);
 	input_focus(s,v);schedule_repaint(s,true);
 }
 
-void surface_activate(struct server *s, bool on){
-	struct surface *v=s->focus;
-	if(!v || !v->xdg || !v->role || v->parent || !v->configured || v->activated==on){return;}
-	uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
-	struct wl_array a={on ? sizeof(states) : sizeof(states[0]),sizeof(states),states};
-	v->activated=on; v->configure_serial=wl_display_next_serial(s->display);
-	xdg_toplevel_send_configure(v->role, screen_w,screen_h-s->inset,&a);
+static void configure(struct surface *v){
+	uint32_t states[3]={XDG_TOPLEVEL_STATE_MAXIMIZED};size_t n=1;
+	if(v->activated){states[n++]=XDG_TOPLEVEL_STATE_ACTIVATED;}
+	if(v->suspended){states[n++]=XDG_TOPLEVEL_STATE_SUSPENDED;}
+	struct wl_array a={n*sizeof(*states),sizeof(states),states};
+	v->configure_serial=wl_display_next_serial(v->server->display);
+	xdg_toplevel_send_configure(v->role, screen_w,screen_h-v->server->inset,&a);
 	xdg_surface_send_configure(v->xdg,v->configure_serial);
 }
+
+void surface_activate(struct server *s, bool on){
+	struct surface *v=s->focus;
+	if(!v || !v->xdg || !v->role || v->parent || !v->configured || v->activated==on || (on && v->suspended)){return;}
+	v->activated=on;configure(v);
+}
+
+void surface_suspend(struct surface *v, bool on){
+	if(v->suspended==on){return;}
+	v->suspended=on;v->suspended_at=milliseconds();
+	if(on){v->activated=false;}
+	configure(v);
+}
+
+struct surface *surface_root(struct surface *v){while(v && v->parent){v=v->parent;}return v;}
 
 void surface_inset(struct server *s, int inset){
 	struct surface *v;
@@ -109,11 +123,7 @@ void surface_inset(struct server *s, int inset){
 	s->inset=inset;
 	wl_list_for_each(v,&s->surfaces,link){
 		if(!v->xdg || !v->role || v->parent || !v->configured){continue;}
-		uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
-		struct wl_array a={v->activated ? sizeof(states) : sizeof(states[0]),sizeof(states),states};
-		v->y=inset; v->configure_serial=wl_display_next_serial(s->display);
-		xdg_toplevel_send_configure(v->role, screen_w,screen_h-inset,&a);
-		xdg_surface_send_configure(v->xdg,v->configure_serial);
+		v->y=inset;configure(v);
 	}
 }
 
@@ -187,7 +197,7 @@ static void vc_buffer_free(struct wl_resource *r){
 	struct vc_buffer *b=wl_resource_get_user_data(r);
 	struct surface *v;
 
-	wl_list_for_each(v,&b->server->surfaces,link){if(v->vc && v->texture==b->texture){v->texture=0;v->vc=false;v->mapped=false;schedule_repaint(b->server,true);}}
+	wl_list_for_each(v,&b->server->surfaces,link){if(v->vc && v->texture==b->texture){v->texture=0;v->vc=false;v->mapped=v->suspended;schedule_repaint(b->server,true);}}
 	renderer_vc_free(b);free(b);
 }
 static void vc_image_create(struct wl_client *c, struct wl_resource *r, uint32_t id, uint32_t id0, uint32_t id1, int32_t w, int32_t h, uint32_t format){
@@ -261,7 +271,7 @@ static void surface_destroy(struct wl_resource *r){
 	buffer_forget(&v->pending); buffer_forget(&v->cache); buffer_forget(&v->shown); buffer_forget(&v->retired);
 	damages_finish(&v->pending);damages_finish(&v->cache);
 	callbacks_finish(&v->callbacks, false); callbacks_finish(&v->pending.callbacks, false); callbacks_finish(&v->cache.callbacks, false);
-	renderer_drop(v); wl_list_remove(&v->link); free(v);
+	renderer_drop(v); renderer_shot_drop(v); wl_list_remove(&v->link); free(v);
 	if(focused){surface_focus_next(s);}
 	schedule_repaint(s, true);
 }
@@ -376,6 +386,7 @@ void surface_apply(struct surface *v){
 				}
 				if(!ok){wl_resource_post_error(v->resource,WL_DISPLAY_ERROR_IMPLEMENTATION,vb ? "vc image import failed" : "texture upload failed");return;}
 				v->width=w;v->height=h;v->opaque=opaque;
+				if(!v->suspended){renderer_shot_drop(v);}
 				changed|=uploaded || !v->mapped;
 				bool was_mapped=v->mapped;v->mapped=true;
 				if(!was_mapped){surface_output(v,true);if(!v->subsurface && !v->cursor){surface_focus(v);if(v->xdg && !v->parent){ui_window_mapped(s,v);}}}
@@ -384,7 +395,7 @@ void surface_apply(struct surface *v){
 			}else{
 				buffer_forget(&v->shown);buffer_forget(&v->retired);
 				if(v->mapped){surface_output(v,false);}
-				changed|=v->mapped;v->mapped=false;renderer_drop(v);
+				changed|=v->mapped;v->mapped=v->suspended=false;renderer_drop(v);renderer_shot_drop(v);
 				if(v->xdg){v->configured=false;v->acked=false;}
 				if(s->focus==v){input_focus(s,NULL);surface_focus_next(s);}
 			}
@@ -410,15 +421,14 @@ static void commit(struct wl_client *c, struct wl_resource *r){
 	if(v->xdg && !v->configured){
 		if(v->pending.attached && v->pending.buffer){wl_resource_post_error(v->xdg, XDG_SURFACE_ERROR_UNCONFIGURED_BUFFER, "buffer before initial configure"); return;}
 		if(!v->role){return;}
-		v->configured=true; v->configure_serial=v->configure_base=wl_display_next_serial(v->server->display);
-		v->activated=true;
-		if(!v->parent){
-			uint32_t states[]={XDG_TOPLEVEL_STATE_MAXIMIZED, XDG_TOPLEVEL_STATE_ACTIVATED};
-			struct wl_array a={sizeof(states),sizeof(states),states};
-			v->y=v->server->inset;
-			xdg_toplevel_send_configure(v->role, screen_w,screen_h-v->server->inset,&a);
-		}else{xdg_popup_send_configure(v->role,v->x,v->y,v->width,v->height);}
-		xdg_surface_send_configure(v->xdg,v->configure_serial);
+		v->configured=true;
+		v->activated=v->parent || !v->server->ui; /* the ui activates a window once it has settled */
+		if(!v->parent){v->y=v->server->inset;configure(v);}
+		else{
+			v->configure_serial=wl_display_next_serial(v->server->display);
+			xdg_popup_send_configure(v->role,v->x,v->y,v->width,v->height);xdg_surface_send_configure(v->xdg,v->configure_serial);
+		}
+		v->configure_base=v->configure_serial;
 	}
 	if(v->xdg && v->pending.attached && v->pending.buffer && !v->acked){wl_resource_post_error(v->xdg, XDG_SURFACE_ERROR_UNCONFIGURED_BUFFER, "configure not acknowledged"); return;}
 	if(!state_commit(v)){return;}

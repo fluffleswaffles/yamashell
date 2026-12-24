@@ -19,6 +19,7 @@
 #include "app.h"
 #include "level.h"
 #include "config.h"
+#include "font.h"
 #include "haptics.h"
 #include "image.h"
 #include "apps.h"
@@ -39,7 +40,7 @@ static const struct section sections[]={
 	{N_("Notifications"),N_("App notifications"),RYUI_I_NOTIFICATIONS,-1,K_NONE,{{0}}},
 	{N_("Display"),N_("Brightness, screen timeout, size"),RYUI_I_BRIGHTNESS,LEVEL_BRIGHTNESS,K_DISPLAY,{{0}}},
 	{N_("Battery"),N_("Level, charger, current"),RYUI_I_BATTERY,-1,K_BATTERY,{{0}}},
-	{N_("Style"),N_("Wallpapers, color accent"),RYUI_I_PALETTE,-1,K_STYLE,{{0}}},
+	{N_("Style"),N_("Wallpapers, color accent, font"),RYUI_I_PALETTE,-1,K_STYLE,{{0}}},
 	{N_("Language"),N_("Keyboard, system language"),RYUI_I_LANGUAGE,-1,K_LANGUAGE,{{0}}},
 	{N_("Lock screen"),N_("Screen lock, always-on display"),RYUI_I_LOCK,-1,K_LOCK,{{0}}},
 	{N_("Security"),N_("Passwords, encryption"),RYUI_I_SECURITY,-1,K_NONE,{{0}}},
@@ -241,6 +242,45 @@ static void build_accent(ryui_node *p,void *data){
 }
 static void open_accent(ryui_node *n,void *data){(void)n;(void)data;push(_("Color accent"),build_accent,NULL);}
 
+/* FONTSSSSSSSS */
+static struct font_entry *fonts;
+static int nfonts;
+
+static int font_face(int from,const char *const *styles,int none){
+	for(;*styles;styles++){
+		for(int i=from;i<nfonts && !strcmp(fonts[i].family,fonts[from].family);i++){if(!strcasecmp(fonts[i].style,*styles)){return i;}}
+	}
+	return none;
+}
+static int font_regular(int from){static const char *const s[]={"Regular","Book","Roman","Normal","Medium",NULL};return font_face(from,s,from);}
+
+static void pick_font(ryui_node *n,void *data){
+	static const char *const light[]={"Light","ExtraLight","Extra Light","Thin",NULL};
+	(void)n;int i=INT(data),r=i<0 ? -1 : font_regular(i);
+	config_set("font",r<0 ? "" : fonts[r].path);config_set("font_light",r<0 ? "" : fonts[font_face(i,light,r)].path);
+	app_fonts();haptics_play(HAPTIC_CLICK);
+}
+
+static void build_fonts(ryui_node *p,void *data){
+	(void)data;char cur[FONT_PATH]="";bool found=false;
+	if(!config_get("font",cur,sizeof(cur))){cur[0]=0;}
+	for(int i=0;i<nfonts;i++){found|=!strcmp(fonts[i].path,cur);}
+	ryui_section(p,_("Used across the shell and apps"));
+	ryui_node *r=ryui_row(p,"Ubuntu",_("Default"));ryui_mark(r,!found);ryui_on(r,pick_font,ARG(-1));
+	for(int i=0,k;i<nfonts;i=k){
+		bool on=false;
+		for(k=i;k<nfonts && !strcmp(fonts[k].family,fonts[i].family);k++){on|=!strcmp(fonts[k].path,cur);}
+		r=ryui_row(p,fonts[i].family,NULL);ryui_mark(r,on);ryui_on(r,pick_font,ARG(i));
+	}
+	ryui_note(p,_("Fonts in ~/.local/share/fonts show up here"));
+}
+static void fonts_closed(ryui_node *p,void *data){(void)p;(void)data;fonts_scan_free(fonts,nfonts);fonts=NULL;nfonts=0;}
+static void open_fonts(ryui_node *n,void *data){
+	(void)n;(void)data;nfonts=fonts_scan(&fonts);
+	ryui_node *p=ryui_page(_("Font"),false);
+	ryui_page_build(p,build_fonts,NULL);ryui_page_closed(p,fonts_closed,NULL);ryui_push(p);
+}
+
 /* language: keyboards, their switch and the system language */
 static void pick_kbd(ryui_node *n,void *data){(void)n;config_set("keyboard",kbds[INT(data)].conf);}
 static void pick_switch(ryui_node *n,void *data){(void)n;config_set("layout_switch",switches[INT(data)].conf);}
@@ -284,8 +324,9 @@ static void build_language(ryui_node *p,void *data){
 }
 static void open_language(ryui_node *n,void *data){(void)n;(void)data;push(_("Language"),build_language,NULL);}
 
-static const struct{const char *title,*sub;uint32_t icon;ryui_fn open;}style_rows[2]={
+static const struct{const char *title,*sub;uint32_t icon;ryui_fn open;}style_rows[]={
 	{N_("Wallpapers"),N_("Home screen picture"),RYUI_I_WALLPAPER,open_walls},{N_("Color accent"),N_("Shell and app colors"),RYUI_I_PALETTE,open_accent},
+	{N_("Font"),N_("Shell and app text"),RYUI_I_FONT,open_fonts},
 },language_rows[2]={
 	{N_("Keyboard"),N_("Layouts and one-touch keys"),RYUI_I_KEYBOARD,open_keyboard},{N_("Language"),N_("System language"),RYUI_I_LANGUAGE,open_language},
 };
@@ -489,7 +530,7 @@ static void build_section(ryui_node *p,void *data){
 	const struct section *s=&sections[INT(data)];
 	if(s->kind==K_STYLE || s->kind==K_LANGUAGE){
 		bool style=s->kind==K_STYLE;
-		for(int i=0;i<2;i++){
+		for(int i=0;i<(style ? 3 : 2);i++){
 			ryui_node *r=ryui_row(p,_(style ? style_rows[i].title : language_rows[i].title),_(style ? style_rows[i].sub : language_rows[i].sub));
 			ryui_icon(r,style ? style_rows[i].icon : language_rows[i].icon);ryui_on(r,style ? style_rows[i].open : language_rows[i].open,NULL);
 		}

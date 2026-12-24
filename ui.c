@@ -25,9 +25,8 @@ static bool running(struct app *a){return a->pid>0 && kill(a->pid,0)==0;}
 /* the app's own icon, or its first letter on a tile when it has none */
 void app_icon(struct ui *u,struct layer *l,float x,float y,int i){
 	struct app *a=&u->apps[i];
-	if(a->icon && i<APP_SLOTS){
-		quad_pixels(l,cell_x(i),cell_y(i),phys(ICON),phys(ICON),x,y,white(1),2);
-	}
+	int page,cell;
+	if(a->icon && icon_cell(u,a,&page,&cell)){quad_icon(l,page,cell,0,phys(ICON),x,y,1);}
 	else{
 		/* a color from the name, the same every time */
 		uint32_t h=2166136261u;
@@ -41,18 +40,8 @@ void app_icon(struct ui *u,struct layer *l,float x,float y,int i){
 }
 
 void app_cell(struct ui *u,struct layer *l,int layer,int i,float x,float y,float w){
-	app_icon(u,l,x+(w-ICON)/2,y+8,i);
 	ry_target(u,l);ry_label_tint(RY_T_SUB,x+w/2,y+8+ICON+28,w-10,u->apps[i].name,1,C_WHITE,1);
 	item(u,layer,A_LAUNCH,i,x+2,y,w-4,ICON+40);
-}
-
-/* new glyphs in u->pixels go to the atlas now: both the static layers and the
- * dynamic ones draw from it in the same frame */
-void ui_atlas_upload(struct ui *u){
-	if(u->dirty_y1<=u->dirty_y0){return;}
-	glBindTexture(GL_TEXTURE_2D,u->atlas);
-	glTexSubImage2D(GL_TEXTURE_2D,0,0,u->dirty_y0,ATLAS_W,u->dirty_y1-u->dirty_y0,GL_RGBA,GL_UNSIGNED_BYTE,u->pixels+(size_t)u->dirty_y0*ATLAS_W*4);
-	u->dirty_y0=ATLAS_H;u->dirty_y1=0;
 }
 
 /* layer contents */
@@ -64,6 +53,7 @@ static uint64_t layer_hash(const struct layer *l){
 	return h;
 }
 static void upload_layer(struct layer *l){
+	layer_boxes(l);
 	uint64_t h=layer_hash(l);
 	if(l->valid && l->vbo && l->drawn==l->n && l->hash==h){return;}
 	if(!l->vbo){glGenBuffers(1,&l->vbo);}
@@ -120,6 +110,7 @@ static void build(struct ui *u){
 	int order[256],n=0;
 	for(int best=3;best>0;best--){for(int i=0;i<u->napps && n<256;i++){if(match(u->apps[i].name,u->query)==best){order[n++]=i;}}}
 	float mc=(float)ui_w/cols,row=ICON+52;
+	for(int k=0;k<n;k++){app_icon(u,&u->layers[L_APPS],mc*(k%cols)+(mc-ICON)/2,MENU_TOP+(k/cols)*row+8,order[k]);}
 	for(int k=0;k<n;k++){app_cell(u,&u->layers[L_APPS],L_APPS,order[k],mc*(k%cols),MENU_TOP+(k/cols)*row,mc);}
 	u->apps_scroll.max=fmaxf(0,MENU_TOP+(n+cols-1)/cols*row+16-ui_h);
 
@@ -146,8 +137,11 @@ static void go_home(struct server *s){
 	/* the window shrinks into the home handle */
 	u->zoom_x=ui_w/2.f;u->zoom_y=(float)ui_h;spring_to(&u->app,0);
 	input_focus(s,NULL);
+	u->home_at=milliseconds();wl_event_source_timer_update(u->park,PARK_MS+1);
 	schedule_repaint(s,true);
 }
+
+static int park_fire(void *data){schedule_repaint(data,true);return 0;}
 
 static void show_app(struct server *s,struct surface *v){
 	struct ui *u=s->ui;
@@ -155,7 +149,7 @@ static void show_app(struct server *s,struct surface *v){
 	if(u->app.x<.5f && !u->zoom_from){u->zoom_x=ui_w/2.f;u->zoom_y=ui_h/2.f;}
 	u->zoom_from=false;
 	u->home=false;spring_to(&u->menu,0);spring_to(&u->shade,0);spring_to(&u->tasks,0);spring_to(&u->app,1);
-	if(v){surface_focus(v);}
+	if(v){surface_suspend(v,false);surface_focus(v);}
 	schedule_repaint(s,true);
 }
 
@@ -211,21 +205,9 @@ static int reap(int sig,void *data){
 	return 0;
 }
 
-static void put_icons(struct ui *u){
-	int n=phys(ICON);
-	for(int i=0;i<u->napps && i<APP_SLOTS;i++){
-		struct app *a=&u->apps[i];
-		if(!a->icon){continue;}
-		int ax=cell_x(i),ay=cell_y(i);
-		for(int y=0;y<n;y++){memcpy(u->pixels+((size_t)(ay+y)*ATLAS_W+ax)*4,a->icon+(size_t)y*n*4,(size_t)n*4);}
-		dirty_rows(u,ay,ay+n);
-	}
-}
-
 static void load_apps(struct ui *u){
 	u->napps=apps_load(&u->apps,phys(ICON));u->terminal=-1;
-	for(int i=0;i<u->napps;i++){if(u->apps[i].terminal && u->terminal<0){u->terminal=i;}}
-	put_icons(u);
+	for(int i=0;i<u->napps;i++){u->apps[i].slot=0;if(u->apps[i].terminal && u->terminal<0){u->terminal=i;}}
 	fprintf(stderr,"yamashell: %d apps\n",u->napps);
 }
 
@@ -241,9 +223,9 @@ static void set_scale(struct server *s){
 static void rescale(struct server *s){
 	struct ui *u=s->ui;
 	set_scale(s);
-	ui_atlas_reset(u);
+	ui_glyphs_reset(u);pages_drop(u);
 	for(int i=0;i<u->napps;i++){struct app *a=&u->apps[i];free(a->icon);a->icon=a->icon_name ? icon_load(a->icon_name,phys(ICON)) : NULL;}
-	put_icons(u);
+	page_ready(u,0);
 	u->dirty=true;
 	schedule_repaint(s,true);
 }
@@ -263,6 +245,7 @@ static int conf_changed(int fd,uint32_t mask,void *data){
 	if(strcmp(w,u->wall_conf)){snprintf(u->wall_conf,sizeof(u->wall_conf),"%s",w);wallpaper(u);schedule_repaint(s,true);}
 	char lang[16];snprintf(lang,sizeof(lang),"%s",i18n_language());
 	theme_load();i18n_load();u->dirty=true;
+	if(fonts_load(&u->fonts)){ui_glyphs_reset(u);}
 	if(strcmp(lang,i18n_language())){apps_rename(u->apps,u->napps);}u->status_dirty=true;
 	if(config_scale()!=ui_scale){rescale(s);}
 	input_keymap(s);
@@ -747,7 +730,7 @@ bool ui_animating(struct server *s){
 	if(spring_moving(&u->call_show) || spring_moving(&u->call_ring) || spring_moving(&u->call_press) || pmenu_moving(u) || alarm_moving(u)){return true;}
 	bool sheet=u->gesture!=G_SHADE_OPEN && u->gesture!=G_SHADE && u->gesture!=G_MENU_OPEN && u->gesture!=G_MENU;
 	/* new glyphs drawn this frame reach the atlas on the next one */
-	return u->dirty || u->status_dirty || u->glyphs_full || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->osd_more) || spring_moving(&u->jack_osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge)) || desk_moving(u) || tiles_moving(u) || lock_moving(u);
+	return u->dirty || u->status_dirty || u->glyphs_full || u->page_retry || u->parking || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->osd_more) || spring_moving(&u->jack_osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge)) || desk_moving(u) || tiles_moving(u) || lock_moving(u);
 }
 
 static int shade_cover(struct ui *u){
@@ -772,6 +755,32 @@ static int menu_split(struct ui *u){
 	if(u->menu.x<=0){return screen_h;}
 	int split=(int)lroundf((1-u->menu.x)*ui_h*ui_scale);
 	return split<0 ? 0 : split>screen_h ? screen_h : split;
+}
+
+void ui_lifecycle(struct server *s){
+	struct ui *u=s->ui;struct surface *v,*front;
+	if(!u){return;}
+	uint32_t now=milliseconds();
+	front=u->home ? NULL : top_window(s);
+	if(front && front->suspended){surface_suspend(front,false);}
+	bool settled=front && u->app.x>=.999f,home=u->home && u->app.x<=.001f && now-u->home_at>=PARK_MS;
+	u->parking=false;
+	if(u->tasks.x>.001f){return;}
+	wl_list_for_each(v,&s->surfaces,link){
+		if(v->parent || !v->role || !v->xdg || !v->configured || !v->mapped || v==front || (front && window_pid(v)==window_pid(front))){continue;}
+		if(!v->suspended && (settled || home) && wl_resource_get_version(v->role)>=XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION){
+#ifndef YAMASHELL_HOST
+			if(v->vc)
+#endif
+			{renderer_shot(v);}
+			surface_suspend(v,true);
+#ifdef YAMASHELL_HOST
+			renderer_drop(v);
+#endif
+		}
+		if(!v->suspended || !v->vc){continue;}
+		if((int32_t)(now-v->suspended_at)<500){u->parking=true;}else{renderer_shot_drop(v);}
+	}
 }
 
 /* before the windows: wallpaper and home; returns whether app windows are drawn */
@@ -807,7 +816,10 @@ bool ui_draw_under(struct server *s){
 	/* overlays an app puts above the shell (the camera's viewfinder) step aside for shell UI */
 	bool over=u->shade.x>.001f || u->menu.x>.001f || u->tasks.x>.001f || u->pull.x>.001f || u->hint.x>.001f || u->toast.x>.001f ||
 		u->osd.x>.001f || u->jack_osd.x>.001f || u->sym.x>.001f || u->pmenu.x>.001f || u->call_show.x>.001f || u->alarm_show.x>.001f || u->lock.x>.001f || u->locked || u->swipe_id;
-	surface_activate(s,!u->home && u->app.x>=.999f && !over);
+	bool settled=!u->home && u->app.x>=.999f;
+	if(settled && !over){pages_trim(u);}
+	if(u->page_retry && (int32_t)(now-u->page_retry)>1000){u->page_retry=0;}
+	surface_activate(s,settled && !over && !u->parking);
 	bool lang=!u->home && u->lang[0];
 	if(lang!=u->lang_shown){u->lang_shown=lang;u->status_dirty=true;}
 	if(u->query[0] && !is_open(&u->menu) && u->menu.x<.01f){u->query[0]=0;u->dirty=true;}
@@ -915,13 +927,6 @@ static GLuint compile(GLenum type,const char *src){
 	return id;
 }
 
-static FT_Face font(struct ui *u,const char *env,const char *path){
-	FT_Face f=NULL;
-	if(getenv(env)){path=getenv(env);}
-	if(FT_New_Face(u->ft,path,0,&f)){fprintf(stderr,"yamashell: no font %s\n",path);return NULL;}
-	return f;
-}
-
 void ui_init(struct server *s){
 	struct ui *u=calloc(1,sizeof(*u));
 	if(!u){return;}
@@ -948,21 +953,13 @@ void ui_init(struct server *s){
 	u->px=glGetUniformLocation(u->program,"px");u->sc=glGetUniformLocation(u->program,"sc");
 	glUniform1i(glGetUniformLocation(u->program,"tex"),0);
 	glUseProgram(s->program);
-	if(FT_Init_FreeType(&u->ft)){u->ft=NULL;}
-	else{
-		u->face[F_TEXT]=font(u,"YAMASHELL_FONT",ASSETS "Ubuntu-Regular.ttf");
-		u->face[F_LIGHT]=font(u,"YAMASHELL_FONT_LIGHT",ASSETS "Ubuntu-Light.ttf");
-		u->face[F_ICON]=font(u,"YAMASHELL_ICONS",ASSETS "MaterialIcons-Regular.ttf");
-	}
+	fonts_load(&u->fonts);
 	ry_target(u,&u->dynamic);
 
-	u->pixels=calloc((size_t)ATLAS_W*ATLAS_H,4);
+	u->pixels=calloc(ATLAS_W,ATLAS_H);
 	if(!u->pixels){abort();}
 	u->dirty_y0=ATLAS_H;
-	glGenTextures(1,&u->atlas);glBindTexture(GL_TEXTURE_2D,u->atlas);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,ATLAS_W,ATLAS_H,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+	ui_atlas_create(u);
 	theme_load();
 	config_get("wallpaper",u->wall_conf,sizeof(u->wall_conf));
 	wallpaper(u);
@@ -970,6 +967,7 @@ void ui_init(struct server *s){
 	s->ui=u;
 	set_scale(s);
 	load_apps(u);
+	page_ready(u,0);
 	desk_init(u);
 	tiles_init(u);
 	lock_init(s);
@@ -981,6 +979,7 @@ void ui_init(struct server *s){
 	u->clock=wl_event_loop_add_timer(s->loop,clock_tick,s);clock_tick(s);
 	u->hold=wl_event_loop_add_timer(s->loop,hold_fire,s);
 	u->press=wl_event_loop_add_timer(s->loop,press_fire,s);
+	u->park=wl_event_loop_add_timer(s->loop,park_fire,s);
 	u->child=wl_event_loop_add_signal(s->loop,SIGCHLD,reap,s);
 	call_init(s);
 	alarm_init(s);
@@ -999,7 +998,7 @@ void ui_finish(struct server *s){
 	if(!u){return;}
 	proximity_enable(s,false); /* the light / proximity chip is not left on */
 	wl_event_source_remove(u->clock);wl_event_source_remove(u->hold);wl_event_source_remove(u->press);
-	wl_event_source_remove(u->child);
+	wl_event_source_remove(u->child);wl_event_source_remove(u->park);
 	if(u->conf){wl_event_source_remove(u->conf);}
 	if(u->conf_fd>=0){close(u->conf_fd);}
 	status_finish(u);
@@ -1008,13 +1007,11 @@ void ui_finish(struct server *s){
 	desk_finish(u);
 	tiles_finish(u);
 	lock_finish(u);
-	if(u->editl.vbo){glDeleteBuffers(1,&u->editl.vbo);}free(u->editl.v);
-	for(int i=0;i<L_COUNT;i++){if(u->layers[i].vbo){glDeleteBuffers(1,&u->layers[i].vbo);}free(u->layers[i].v);}
-	if(u->dynamic.vbo){glDeleteBuffers(1,&u->dynamic.vbo);}free(u->dynamic.v);
-	if(u->taskl.vbo){glDeleteBuffers(1,&u->taskl.vbo);}free(u->taskl.v);
+	for(int i=0;i<L_COUNT;i++){layer_free(&u->layers[i]);}
+	layer_free(&u->editl);layer_free(&u->dynamic);layer_free(&u->taskl);
+	pages_drop(u);
 	glDeleteTextures(1,&u->atlas);glDeleteTextures(1,&u->wall);glDeleteTextures(1,&u->frost);glDeleteProgram(u->program);
-	for(int i=0;i<F_COUNT;i++){if(u->face[i]){FT_Done_Face(u->face[i]);}}
-	if(u->ft){FT_Done_FreeType(u->ft);}
+	fonts_free(&u->fonts);
 	apps_free(u->apps,u->napps);
 	free(u->pixels);free(u);s->ui=NULL;s->inset=0;
 }

@@ -9,7 +9,7 @@ static void noop(struct wl_client *c, struct wl_resource *r){(void)c;(void)r;}
 static void role_destroy(struct wl_resource *r){
 	struct surface *v=wl_resource_get_user_data(r);
 	if(!v){return;}
-	v->role=NULL; v->mapped=false; v->configured=false; v->acked=false;
+	v->role=NULL; v->mapped=v->suspended=false; v->configured=false; v->acked=false;
 	if(v->server->focus==v){input_focus(v->server,NULL);surface_focus_next(v->server);}
 	schedule_repaint(v->server,true);
 }
@@ -30,8 +30,11 @@ static void get_top(struct wl_client *c, struct wl_resource *r, uint32_t id){
 	struct surface *v=wl_resource_get_user_data(r);
 	if(!v){return;}
 	if(v->role){wl_resource_post_error(r,XDG_SURFACE_ERROR_ALREADY_CONSTRUCTED,"surface already has a role"); return;}
-	v->role=wl_resource_create(c,&xdg_toplevel_interface,1,id);
+	v->role=wl_resource_create(c,&xdg_toplevel_interface,wl_resource_get_version(r),id);
+	if(!v->role){wl_client_post_no_memory(c);return;}
 	wl_resource_set_implementation(v->role,&top_impl,v,role_destroy);
+	struct wl_array none;wl_array_init(&none);
+	if(wl_resource_get_version(r)>=XDG_TOPLEVEL_WM_CAPABILITIES_SINCE_VERSION){xdg_toplevel_send_wm_capabilities(v->role,&none);}
 }
 
 struct positioner{int w,h;int64_t x,y,aw,ah,dx,dy; uint32_t anchor,gravity;};
@@ -52,22 +55,17 @@ static void pos_anchor(struct wl_client *c, struct wl_resource *r, uint32_t n){(
 static void pos_gravity(struct wl_client *c, struct wl_resource *r, uint32_t n){(void)c;((struct positioner *)wl_resource_get_user_data(r))->gravity=n;}
 static void pos_constraint(struct wl_client *c, struct wl_resource *r, uint32_t n){(void)c;(void)r;(void)n;}
 static void pos_offset(struct wl_client *c, struct wl_resource *r, int32_t x, int32_t y){(void)c;struct positioner *p=wl_resource_get_user_data(r);p->dx=x;p->dy=y;}
-static const struct xdg_positioner_interface pos_impl={.destroy=destroy,.set_size=pos_size,.set_anchor_rect=pos_rect,.set_anchor=pos_anchor,.set_gravity=pos_gravity,.set_constraint_adjustment=pos_constraint,.set_offset=pos_offset};
+static void pos_parent(struct wl_client *c, struct wl_resource *r, int32_t w, int32_t h){(void)c;(void)r;(void)w;(void)h;}
+static const struct xdg_positioner_interface pos_impl={.set_reactive=noop,.set_parent_size=pos_parent,.set_parent_configure=pos_constraint,.destroy=destroy,.set_size=pos_size,.set_anchor_rect=pos_rect,.set_anchor=pos_anchor,.set_gravity=pos_gravity,.set_constraint_adjustment=pos_constraint,.set_offset=pos_offset};
 static void create_positioner(struct wl_client *c, struct wl_resource *r, uint32_t id){
-	(void)r; struct positioner *p=calloc(1,sizeof(*p));
+	struct positioner *p=calloc(1,sizeof(*p));
 	if(!p){wl_client_post_no_memory(c);return;}
-	struct wl_resource *n=wl_resource_create(c,&xdg_positioner_interface,1,id);
+	struct wl_resource *n=wl_resource_create(c,&xdg_positioner_interface,wl_resource_get_version(r),id);
 	wl_resource_set_implementation(n,&pos_impl,p,pos_destroy);
 }
 
 static void grab(struct wl_client *c, struct wl_resource *r, struct wl_resource *seat, uint32_t serial){(void)c;(void)r;(void)seat;(void)serial;}
-static const struct xdg_popup_interface popup_impl={.destroy=destroy,.grab=grab};
-static void get_popup(struct wl_client *c, struct wl_resource *r, uint32_t id, struct wl_resource *parent, struct wl_resource *pos){
-	struct surface *v=wl_resource_get_user_data(r), *p=parent ? wl_resource_get_user_data(parent) : NULL;
-	struct positioner *a=wl_resource_get_user_data(pos);
-	if(!v){return;}
-	if(v->role || !p || !a->w || !a->h){wl_resource_post_error(r,XDG_WM_BASE_ERROR_INVALID_POSITIONER,"invalid popup parent or positioner");return;}
-	v->parent=p;v->width=a->w;v->height=a->h;
+static void place(struct surface *v,const struct positioner *a){
 	v->x=a->x+a->aw/2+a->dx;v->y=a->y+a->ah/2+a->dy;
 	if(a->anchor==3 || a->anchor==5 || a->anchor==6){v->x=a->x+a->dx;}
 	if(a->anchor==4 || a->anchor==7 || a->anchor==8){v->x=a->x+a->aw+a->dx;}
@@ -77,7 +75,26 @@ static void get_popup(struct wl_client *c, struct wl_resource *r, uint32_t id, s
 	else if(a->gravity!=4 && a->gravity!=7 && a->gravity!=8){v->x-=a->w/2;}
 	if(a->gravity==1 || a->gravity==5 || a->gravity==7){v->y-=a->h;}
 	else if(a->gravity!=2 && a->gravity!=6 && a->gravity!=8){v->y-=a->h/2;}
-	v->role=wl_resource_create(c,&xdg_popup_interface,1,id);
+}
+
+static void reposition(struct wl_client *c, struct wl_resource *r, struct wl_resource *pos, uint32_t token){
+	(void)c;struct surface *v=wl_resource_get_user_data(r);const struct positioner *a=wl_resource_get_user_data(pos);
+	if(!v || !v->xdg || !a->w || !a->h){return;}
+	place(v,a);
+	xdg_popup_send_repositioned(r,token);
+	xdg_popup_send_configure(r,v->x,v->y,a->w,a->h);
+	v->configure_serial=wl_display_next_serial(v->server->display);xdg_surface_send_configure(v->xdg,v->configure_serial);
+	schedule_repaint(v->server,true);
+}
+static const struct xdg_popup_interface popup_impl={.destroy=destroy,.grab=grab,.reposition=reposition};
+static void get_popup(struct wl_client *c, struct wl_resource *r, uint32_t id, struct wl_resource *parent, struct wl_resource *pos){
+	struct surface *v=wl_resource_get_user_data(r), *p=parent ? wl_resource_get_user_data(parent) : NULL;
+	struct positioner *a=wl_resource_get_user_data(pos);
+	if(!v){return;}
+	if(v->role || !p || !a->w || !a->h){wl_resource_post_error(r,XDG_WM_BASE_ERROR_INVALID_POSITIONER,"invalid popup parent or positioner");return;}
+	v->parent=p;v->width=a->w;v->height=a->h;
+	place(v,a);
+	v->role=wl_resource_create(c,&xdg_popup_interface,wl_resource_get_version(r),id);
 	wl_resource_set_implementation(v->role,&popup_impl,v,role_destroy);
 }
 
@@ -99,7 +116,7 @@ static const struct xdg_surface_interface xdg_impl={.destroy=destroy,.get_toplev
 static void get_xdg(struct wl_client *c, struct wl_resource *r, uint32_t id, struct wl_resource *surface){
 	struct surface *v=wl_resource_get_user_data(surface);
 	if(v->xdg || v->subsurface){wl_resource_post_error(r,XDG_WM_BASE_ERROR_ROLE,"surface already has a role");return;}
-	v->xdg=wl_resource_create(c,&xdg_surface_interface,1,id);
+	v->xdg=wl_resource_create(c,&xdg_surface_interface,wl_resource_get_version(r),id);
 	wl_resource_set_implementation(v->xdg,&xdg_impl,v,xdg_destroy);
 }
 
@@ -159,7 +176,7 @@ static void bind_deco(struct wl_client *c,void *data,uint32_t ver,uint32_t id){
 }
 
 void shell_init(struct server *s){
-	wl_global_create(s->display,&xdg_wm_base_interface,1,s,bind_shell);
+	wl_global_create(s->display,&xdg_wm_base_interface,6,s,bind_shell);
 	wl_global_create(s->display,&wl_subcompositor_interface,1,s,bind_sub);
 	wl_global_create(s->display,&zxdg_decoration_manager_v1_interface,1,s,bind_deco);
 }
