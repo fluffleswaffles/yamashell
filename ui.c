@@ -316,7 +316,7 @@ static void open_menu(struct server *s,bool on){
 
 static void activate(struct server *s,struct item *it){
 	struct ui *u=s->ui;
-	if(it->act==A_TOGGLE && it->arg>=T_DATA){tiles_activate(s,it->arg);return;}
+	if(it->act==A_TOGGLE && (it->arg>=T_DATA || (it->arg<=T_BT && !toggles[it->arg].na))){tiles_activate(s,it->arg);return;}
 	if(it->act==A_EDIT){haptics_play(HAPTIC_CLICK);tiles_edit(s,true);return;}
 	if(it->act==A_LAUNCH){
 		float ox,oy;layer_offset(u,it->layer,&ox,&oy);
@@ -403,7 +403,7 @@ static void move_focus(struct ui *u,int dx,int dy,struct server *s){
 void ui_language(struct server *s){
 	struct ui *u=s->ui;
 	if(!u){return;}
-	input_language(s,u->lang,sizeof(u->lang));
+	input_language(s,u->lang,sizeof(u->lang));suggest_language(s);
 	u->status_dirty=true;schedule_repaint(s,true);
 }
 
@@ -447,6 +447,7 @@ bool ui_key(struct server *s,uint32_t key,uint32_t state){
 	if(lock_key(s,key,state)){return true;}
 	if(u->locked){if(state){u->lock.v=-2.5f;schedule_repaint(s,true);}return true;}
 	if(symbols_key(s,key,state)){return true;}
+	if(suggest_key(s,key,state)){return true;}
 	if(state && search_key(s,key)){return true;}
 	int app=key==KEY_ADDRESSBOOK ? one_touch(u,"key_contacts") : -1;
 	if(app>=0){if(state){launch(s,app);}return true;}
@@ -564,10 +565,11 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 	if(u->locked){return true;}
 	if(tiles_touch(s,x,y,state)){return true;}
 	if(desk_touch(s,x,y,state)){return true;}
+	if(symbols_touch(s,x,y,state)){return true;}
 	if(state==1){
-		if(symbols_touch(s,x,y)){u->gesture=G_HELD;return true;}
 		u->x0=x;u->y0=y;u->y=y;u->keys=false;u->vel=0;u->move_time=milliseconds();u->armed=false;
 		if(toast_shown(u) && y>=STATUS+6 && y<STATUS+6+TOAST_H){u->gesture=G_TOAST;}
+		else if(suggest_at(s,y)){u->gesture=G_HOME;suggest_press(s,x,1);}
 		else if(x<EDGE){u->gesture=G_BACK_L;}
 		else if(x>ui_w-EDGE){u->gesture=G_BACK_R;}
 		else if(is_open(&u->shade)){
@@ -600,6 +602,7 @@ bool ui_touch(struct server *s,int id,double x,double y,int state){
 	bool moved=fabs(dx)>10 || fabs(dy)>10;
 	if(moved || state==0){wl_event_source_timer_update(u->press,0);}
 	if(moved || state==0 || fabs(dx)>5 || fabs(dy)>5){press_end(u);}
+	if(u->gesture==G_HOME && (moved || state==0)){suggest_press(s,x,moved ? 2 : 0);}
 	if(u->gesture==G_HELD){if(state==0){u->gesture=G_NONE;}return true;}
 	if(state==2){
 		u->y=y;
@@ -730,7 +733,7 @@ bool ui_animating(struct server *s){
 	if(spring_moving(&u->call_show) || spring_moving(&u->call_ring) || spring_moving(&u->call_press) || pmenu_moving(u) || alarm_moving(u)){return true;}
 	bool sheet=u->gesture!=G_SHADE_OPEN && u->gesture!=G_SHADE && u->gesture!=G_MENU_OPEN && u->gesture!=G_MENU;
 	/* new glyphs drawn this frame reach the atlas on the next one */
-	return u->dirty || u->status_dirty || u->glyphs_full || u->page_retry || u->parking || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->osd_more) || spring_moving(&u->jack_osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge)) || desk_moving(u) || tiles_moving(u) || lock_moving(u);
+	return u->dirty || u->status_dirty || u->glyphs_full || u->page_retry || u->emo_retry || u->parking || (sheet && (spring_moving(&u->shade) || spring_moving(&u->menu))) || spring_moving(&u->pull) || spring_moving(&u->tasks) || spring_moving(&u->task_pos) || spring_moving(&u->hint) || spring_moving(&u->app) || spring_moving(&u->toast) || (u->gesture!=G_MENU_SCROLL && scroll_moving(&u->apps_scroll)) || (u->gesture!=G_SHADE_SCROLL && scroll_moving(&u->notes_scroll)) || (u->swipe_id && u->gesture!=G_NOTE) || u->fly_i>=0 || spring_moving(&u->lift) || spring_moving(&u->gap) || spring_moving(&u->dim) || spring_moving(&u->osd) || spring_moving(&u->osd_more) || spring_moving(&u->jack_osd) || spring_moving(&u->sym) || (u->gesture!=G_LOCK && spring_moving(&u->lock)) || (u->lock.x>0 && spring_moving(&u->charge)) || symbols_moving(u) || desk_moving(u) || tiles_moving(u) || lock_moving(u);
 }
 
 static int shade_cover(struct ui *u){
@@ -812,7 +815,7 @@ bool ui_draw_under(struct server *s){
 	spring_step(&u->app,dt,300);
 	spring_step(&u->toast,dt,300);
 	spring_step(&u->osd,dt,300);spring_step(&u->osd_more,dt,300);spring_step(&u->jack_osd,dt,300);
-	spring_step(&u->sym,dt,400);
+	spring_step(&u->sym,dt,400);symbols_step(u,dt);
 	pmenu_step(u,dt);
 	spring_step(&u->call_show,dt,300);
 	spring_step(&u->call_ring,dt,120);
@@ -922,7 +925,8 @@ void ui_draw_over(struct server *s){
 	shade_draw_swipe(u,dyn);
 	osd_draw(u,dyn);
 	jack_osd_draw(u,dyn);
-	symbols_draw(u,dyn);
+	symbols_draw(s,dyn);
+	suggest_draw(s,dyn);
 	alarm_draw(s,dyn);
 	call_draw(s,dyn);
 	pmenu_draw(u,dyn);
@@ -988,6 +992,8 @@ void ui_init(struct server *s){
 	page_ready(u,0);
 	desk_init(u);
 	tiles_init(u);
+	symbols_init(u);
+	suggest_init(s);
 	lock_init(s);
 	u->home=true;u->focus=-1;u->fly_i=-1;
 	input_language(s,u->lang,sizeof(u->lang));
@@ -1015,7 +1021,7 @@ static void ui_gl_forget(struct ui *u){
 	for(int i=0;i<L_COUNT;i++){u->layers[i].vbo=0;u->layers[i].valid=false;}
 	u->editl.vbo=u->dynamic.vbo=u->taskl.vbo=0;
 	memset(u->pages,0,sizeof(u->pages));
-	u->program=u->atlas=u->wall=u->frost=0;
+	u->program=u->atlas=u->wall=u->frost=u->emoji=0;
 }
 
 void ui_gl_release(struct server *s){
@@ -1054,10 +1060,13 @@ void ui_finish(struct server *s){
 	pmenu_finish(u);
 	desk_finish(u);
 	tiles_finish(u);
+	symbols_finish(u);
+	suggest_finish(s);
 	lock_finish(u);
 	for(int i=0;i<L_COUNT;i++){layer_free(&u->layers[i]);}
 	layer_free(&u->editl);layer_free(&u->dynamic);layer_free(&u->taskl);
 	pages_drop(u);
+	for(int i=0;i<EMO_SLOTS;i++){free(u->emo[i].e.rgba);}
 	glDeleteTextures(1,&u->atlas);glDeleteTextures(1,&u->wall);glDeleteTextures(1,&u->frost);glDeleteProgram(u->program);
 	fonts_free(&u->fonts);
 	apps_free(u->apps,u->napps);

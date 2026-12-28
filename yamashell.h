@@ -3,6 +3,7 @@
 #define YAMASHELL_H
 #include <stdint.h>
 #include <stdbool.h>
+#include <linux/input.h>
 #include <sys/types.h>
 #include <wayland-server.h>
 #include <GLES2/gl2.h>
@@ -44,6 +45,7 @@ struct surface{
 	bool rgb565, vc;
 	bool mapped, opaque, configured, acked, cursor;
 	bool activated;
+	int bottom;
 	bool suspended;uint32_t suspended_at; /* told to let its buffers go, the shell shows the shot until it draws again */
 	struct shot{GLuint texture;uint32_t id0,id1;} shot;
 	bool subsurface, sync, cached, position_pending, place_pending, above;
@@ -62,7 +64,9 @@ struct server{
 	struct wl_list surfaces, keyboards, pointers, touches, devices, outputs, buffers;
 	struct surface *focus, *pointer_focus, *touch_focus, *cursor;
 	int hotspot_x, hotspot_y, ntouches, input_fd;
-	bool tab_grabbed, sym_grabbed, sym_shift, sym_held, sticky;
+	bool tab_grabbed, sym_grabbed, sym_shift, sym_held, sticky, sticky_ctrl;
+	bool answer_tab, answer_held, key_vibra, suggest;int repeat_rate, repeat_delay;
+	unsigned char sent[KEY_CNT/8+1]; /* keys whose press went to the focused window, it needs the release */
 	struct wl_event_source *sym_hold;
 	int sticky_shift, sticky_fn;
 	uint32_t mod_tap;
@@ -118,6 +122,7 @@ void surface_suspend(struct surface *v, bool on);
 struct surface *surface_root(struct surface *v);
 /* a new status bar height: windows move below it and get the new size */
 void surface_inset(struct server *s, int inset);
+void surface_bottom(struct server *s, int rows);
 void surface_restack(struct surface *v,struct surface *sibling,bool above);
 void surface_position(struct surface *v, int64_t *x, int64_t *y);
 void shell_init(struct server *s);
@@ -140,7 +145,12 @@ int input_fn_utf8(struct server *s, uint32_t key, char *out, size_t n);
 
 void input_keymap(struct server *s);
 void input_language(struct server *s, char *out, size_t n);
+void input_layout(struct server *s, char *out, size_t n);
+void suggest_focus(struct server *s, struct surface *to);
 void input_type(struct server *s, uint32_t cp);
+void input_key_send(struct server *s,uint32_t key,uint32_t state);
+enum{MOD_SHIFT=1,MOD_FN=2,MOD_CTRL=4};
+int input_mods(struct server *s);
 #define ICON 64 /* app icons in the menu */
 #include "apps.h"
 /* a notification from the session bus, expire = milliseconds() when it closes itself, 0 = stays */
@@ -186,6 +196,9 @@ void ui_aod(struct server *s, bool on);
 
 void ui_language(struct server *s);
 void ui_symbols(struct server *s);
+bool ui_call_shown(struct server *s);
+bool ui_symbols_press(struct server *s);
+void ui_symbols_release(struct server *s);
 void ui_power_menu(struct server *s, bool on);
 bool ui_power_menu_open(struct server *s);
 bool renderer_init(struct server *s);

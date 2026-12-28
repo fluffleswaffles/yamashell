@@ -64,6 +64,10 @@ struct status read_status(void){
 	}
 	f=fopen("/run/rapuyama-modem/data","r");
 	if(f){if(fgets(buf,sizeof(buf),f)){st.data=!strncmp(buf,"connected ",10);}fclose(f);}
+	f=fopen("/run/wlan/state","r");
+	if(f){if(fgets(buf,sizeof(buf),f)){st.wlan=!strncmp(buf,"connected ",10);}fclose(f);}
+	f=fopen("/run/bt/state","r");
+	if(f){if(fgets(buf,sizeof(buf),f)){st.bt=!strncmp(buf,"on",2);}fclose(f);}
 	return st;
 }
 
@@ -155,7 +159,9 @@ void status_bar(struct ui *u,const char *hm){
 	}
 	rx-=30;
 	if(st.rat){snprintf(buf,sizeof(buf),"%dG",st.rat);rx-=ry_label_tint(RY_T_CAPTION,rx,21,0,buf,2,C_WHITE,.9f)+8;}
+	if(st.wlan){ry_icon(rx-8,STATUS/2.f,I_WLAN,18,C_WHITE,.9f);rx-=26;}
 	if(st.data){ry_icon(rx-6,STATUS/2.f,I_DATA,18,C_WHITE,.9f);rx-=22;}
+	if(st.bt){ry_icon(rx-6,STATUS/2.f,I_BT,17,C_WHITE,.9f);rx-=22;}
 	if(st.pct>=0){
 		snprintf(buf,sizeof(buf),"%d%%",st.pct);
 		rx-=ry_label_tint(RY_T_TAB,rx,21,0,buf,2,C_WHITE,.9f)+14;

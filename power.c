@@ -29,6 +29,7 @@ struct power{
 	struct wl_event_source *timer, *hold, *release;
 	int parked;
 	const char *screen, *keyboard;
+	bool key_light;
 	uint32_t activity, key_activity, dim_ms, off_ms, key_ms, tapped;
 	unsigned char swallowed[KEY_MAX+1];
 	unsigned touch_mask;
@@ -279,7 +280,7 @@ bool power_key(struct server *s, uint32_t key, uint32_t state){
 		bool consume=p->asleep || p->aod;
 		wake(p);
 		p->key_activity=milliseconds();
-		write_value(p->keyboard, p->key_brightness, &p->key_value);
+		if(p->key_light){write_value(p->keyboard, p->key_brightness, &p->key_value);}
 		arm(p);
 		if(consume){p->swallowed[key]=1;return true;}
 	}
@@ -329,7 +330,6 @@ void power_init(struct server *s){
 	p->key_brightness=p->key_value=read_value(keyboard);
 	if(p->key_brightness<1){p->key_brightness=229;}
 	if(p->key_value<0){p->keyboard=NULL;}
-	p->key_ms=timeout_ms("YAMASHELL_KEYLIGHT_SECONDS", 5);
 	p->activity=p->key_activity=milliseconds();
 	p->timer=wl_event_loop_add_timer(s->loop, tick, p);
 	p->hold=wl_event_loop_add_timer(s->loop, hold_fire, p);
@@ -350,6 +350,10 @@ void power_settings(struct server *s){
 	p->dim_ms=setting_ms("YAMASHELL_DIM_SECONDS","dim_seconds",30);
 	p->off_ms=setting_ms("YAMASHELL_SLEEP_SECONDS","sleep_seconds",60);
 	p->aod_on=config_aod();
+	char v[8];
+	p->key_ms=setting_ms("YAMASHELL_KEYLIGHT_SECONDS","keylight_seconds",5);
+	p->key_light=!config_get("keylight",v,sizeof(v)) || atoi(v);
+	if(!p->key_light){write_value(p->keyboard, 0, &p->key_value);}
 	arm(p);
 }
 

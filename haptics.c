@@ -181,12 +181,15 @@ void haptics_reload(void){
 int haptics_find(const char *name){for(int i=0;i<HAPTIC_COUNT;i++){if(!strcmp(name,names[i])){return i;}}return -1;}
 int haptics_length(int effect){return effect>=0 && effect<HAPTIC_COUNT ? fx[effect].length : 0;}
 
-void haptics_play(int effect){
+static void feel(int effect,bool allowed){
 	if(on<0){haptics_reload();}
-	if(!on || effect<0 || effect>=HAPTIC_COUNT || (effect<HAPTIC_NOTE && !touch)){return;}
+	if(!on || effect<0 || effect>=HAPTIC_COUNT || (!allowed && effect<HAPTIC_NOTE && !touch)){return;}
 	pthread_once(&once,start);
 	pthread_mutex_lock(&lock);want=effect;running=false;pthread_cond_signal(&wake);pthread_mutex_unlock(&lock);
 }
+
+void haptics_play(int effect){feel(effect,false);}
+void haptics_key(void){feel(HAPTIC_TICK,true);}
 
 void haptics_ring(bool r){
 	if(on<0){haptics_reload();}

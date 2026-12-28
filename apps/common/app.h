@@ -37,6 +37,8 @@ void app_watch(int fd,void (*ready)(void));
 /* the hardware keyboard's letter keys type their Fn digits, like a PIN field */
 void app_numeric(bool on);
 bool app_caret(void);
+bool app_edit(const char **text,unsigned *cursor,bool *lines);
+void app_edited(unsigned back,const char *s);
 void app_offset(float x,float y);
 void app_view(float x0,float y0,float x1,float y1);
 void app_quit(void);

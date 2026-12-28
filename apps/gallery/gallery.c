@@ -144,9 +144,9 @@ static int newest(const void *a,const void *b){
 static void drop_item(int i){item_free(items[i]);memmove(items+i,items+i+1,(size_t)(--nitems-i)*sizeof(*items));}
 
 static void rescan(void){
-	const char *home=getenv("HOME"),*dirs[]={"Pictures","Videos"};
+	const char *home=getenv("HOME"),*dirs[]={"Pictures","Videos","Downloads"};
 	for(int i=0;i<nitems;i++){items[i]->kept=false;}
-	for(int i=0;i<2;i++){char dir[600];snprintf(dir,sizeof(dir),"%s/%s",home ? home : "",dirs[i]);scan(dir,0);}
+	for(size_t i=0;i<sizeof(dirs)/sizeof(*dirs);i++){char dir[600];snprintf(dir,sizeof(dir),"%s/%s",home ? home : "",dirs[i]);scan(dir,0);}
 	for(int i=nitems-1;i>=0;i--){if(!items[i]->kept){drop_item(i);}}
 	if(nitems){qsort(items,(size_t)nitems,sizeof(*items),newest);}
 	scanned=time(NULL);

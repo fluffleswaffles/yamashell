@@ -219,6 +219,8 @@ static void press_button(struct server *s,int b){
 	schedule_repaint(s,true);
 }
 
+bool ui_call_shown(struct server *s){return s->ui && s->ui->call_shown;}
+
 bool call_key(struct server *s,uint32_t key,uint32_t state){
 	if(!s->ui->call_shown){return false;}
 	if(!state){tone_stop();return true;}

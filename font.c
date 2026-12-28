@@ -64,17 +64,56 @@ bool fonts_load(struct fonts *f){
 	return changed;
 }
 
+enum{X_CURRENCY,X_EMOJI};
+static FT_Face extra(struct fonts *f,int i){
+	static const char *const files[][2]={{"YAMASHELL_FONT_CURRENCY",ASSETS "NotoSans-currency.ttf"},{"YAMASHELL_EMOJI",ASSETS "NotoColorEmoji-small.ttf"}};
+	if(!f->tried[i] && f->ft){
+		const char *path=getenv(files[i][0]) ? getenv(files[i][0]) : files[i][1];
+		f->tried[i]=true;f->extra[i]=open_face(f->ft,path);
+		if(i==X_EMOJI && f->extra[i] && (!f->extra[i]->num_fixed_sizes || FT_Select_Size(f->extra[i],0))){FT_Done_Face(f->extra[i]);f->extra[i]=NULL;}
+		if(!f->extra[i]){fprintf(stderr,"yamashell: no font %s\n",path);}
+	}
+	return f->extra[i];
+}
+
+static bool has(FT_Face f,uint32_t cp){return f && FT_Get_Char_Index(f,cp);}
+
+bool fonts_is_emoji(struct fonts *f,int face,uint32_t cp){
+	return cp>0x2000 && face!=F_ICON && !has(f->face[face],cp) && !has(f->spare[face],cp) && has(extra(f,X_EMOJI),cp);
+}
+
+bool fonts_emoji(struct fonts *f,uint32_t cp,int px,struct emoji *e){
+	FT_Face t=extra(f,X_EMOJI);
+	if(px<1 || !has(t,cp) || FT_Load_Char(t,cp,FT_LOAD_COLOR|FT_LOAD_RENDER) || t->glyph->bitmap.pixel_mode!=FT_PIXEL_MODE_BGRA){return false;}
+	const FT_Bitmap *b=&t->glyph->bitmap;
+	int sw=(int)b->width,sh=(int)b->rows;
+	float k=(float)px/t->size->metrics.y_ppem;
+	*e=(struct emoji){(int)lroundf(sw*k),(int)lroundf(sh*k),(int)lroundf(t->glyph->bitmap_left*k),(int)lroundf(t->glyph->bitmap_top*k),t->glyph->advance.x/64.f*k,NULL};
+	if(e->w<1 || e->h<1 || !(e->rgba=malloc((size_t)e->w*e->h*4))){return false;}
+	for(int y=0;y<e->h;y++){for(int x=0;x<e->w;x++){
+		int x0=x*sw/e->w,x1=(x+1)*sw/e->w,y0=y*sh/e->h,y1=(y+1)*sh/e->h;unsigned sum[4]={0},n=0;
+		if(x1<=x0){x1=x0+1;}
+		if(y1<=y0){y1=y0+1;}
+		for(int j=y0;j<y1;j++){for(int i=x0;i<x1;i++){const unsigned char *p=b->buffer+j*b->pitch+i*4;for(int c=0;c<4;c++){sum[c]+=p[c];}n++;}}
+		unsigned char *d=e->rgba+((size_t)y*e->w+x)*4;
+		d[0]=sum[2]/n;d[1]=sum[1]/n;d[2]=sum[0]/n;d[3]=sum[3]/n;
+	}}
+	return true;
+}
+
 FT_GlyphSlot fonts_glyph(struct fonts *f,int face,uint32_t cp,int px){
 	FT_Face t=f->face[face];
 	if(t && FT_Get_Char_Index(t,cp) && !FT_Set_Char_Size(t,0,(FT_F26Dot6)lroundf(px*f->fit[face]*64),72,72) &&
 		!FT_Load_Char(t,cp,FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT) && t->glyph->bitmap.pixel_mode==FT_PIXEL_MODE_GRAY){return t->glyph;}
 	t=f->spare[face] ? f->spare[face] : f->spare[F_TEXT];
+	if(face!=F_ICON && cp>' ' && !has(t,cp) && has(extra(f,X_CURRENCY),cp)){t=f->extra[X_CURRENCY];}
 	if(!t || FT_Set_Pixel_Sizes(t,0,(FT_UInt)px) || FT_Load_Char(t,cp,FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT)){return NULL;}
 	return t->glyph;
 }
 
 void fonts_free(struct fonts *f){
 	for(int i=0;i<F_COUNT;i++){if(f->face[i]){FT_Done_Face(f->face[i]);}if(f->spare[i]){FT_Done_Face(f->spare[i]);}}
+	for(int i=0;i<2;i++){if(f->extra[i]){FT_Done_Face(f->extra[i]);}}
 	if(f->ft){FT_Done_FreeType(f->ft);}
 	memset(f,0,sizeof(*f));
 }

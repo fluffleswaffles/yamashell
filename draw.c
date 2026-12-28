@@ -52,6 +52,7 @@ static struct glyph *glyph(struct ui *u,int face,uint32_t cp,int size){
 void ui_glyphs_reset(struct ui *u){
 	memset(u->glyph_map,-1,sizeof(u->glyph_map));
 	u->nglyphs=0;u->ax=u->ay=u->arow=0;u->glyphs_full=false;
+	for(int i=EMO_TEXT;i<EMO_SLOTS;i++){emo_set(u,i,0,0);}
 	memset(u->pixels,0,(size_t)ATLAS_W*ATLAS_H);
 	dirty_rows(u,0,ATLAS_H);
 }
@@ -96,13 +97,66 @@ void quad_icon(struct layer *l,int page,int cell,int dx,int size,float x,float y
 		roundf(x*ui_scale)/ui_scale,roundf(y*ui_scale)/ui_scale,size/ui_scale,size/ui_scale,white(a),2);
 }
 
+void emo_drop(struct ui *u){
+	if(u->emoji){glDeleteTextures(1,&u->emoji);u->emoji=0;}
+	free(u->emo_px);u->emo_px=NULL;
+}
+
+static void emo_put(struct ui *u,int i){
+	const struct emoji *e=&u->emo[i].e;int y=i/EMO_COLS*EMO_CELL;
+	for(int k=0;k<EMO_CELL;k++){memset(u->emo_px+((size_t)(y+k)*EMO_W+(size_t)(i%EMO_COLS*EMO_CELL))*4,0,EMO_CELL*4);}
+	for(int k=0;k<e->h;k++){memcpy(u->emo_px+((size_t)(y+k)*EMO_W+(size_t)(i%EMO_COLS*EMO_CELL))*4,e->rgba+(size_t)k*(size_t)e->w*4,(size_t)e->w*4);}
+	if(y<u->emo_y0){u->emo_y0=y;}
+	if(y+EMO_CELL>u->emo_y1){u->emo_y1=y+EMO_CELL;}
+}
+
+bool emo_set(struct ui *u,int i,uint32_t cp,int px){
+	struct emo *m=&u->emo[i];
+	if(px>EMO_PX){px=EMO_PX;}
+	if(m->cp==cp && m->px==px){return cp;}
+	free(m->e.rgba);*m=(struct emo){0};
+	if(!cp || !fonts_emoji(&u->fonts,cp,px,&m->e)){return false;}
+	if(m->e.w>=EMO_CELL || m->e.h>=EMO_CELL){free(m->e.rgba);m->e.rgba=NULL;return false;}
+	m->cp=cp;m->px=px;
+	if(u->emo_px){emo_put(u,i);}
+	return true;
+}
+
+static void quad_emoji(struct layer *l,int i,const struct emoji *e,float px,float py,float a){
+	float x=i%EMO_COLS*EMO_CELL,y=i/EMO_COLS*EMO_CELL;
+	quad_uv(l,TEX_EMOJI,x/EMO_W,y/EMO_H,(x+e->w)/EMO_W,(y+e->h)/EMO_H,px/ui_scale,py/ui_scale,e->w/ui_scale,e->h/ui_scale,white(a),2);
+}
+
+void emo_draw(struct ui *u,struct layer *l,int i,float cx,float cy,float a){
+	const struct emoji *e=&u->emo[i].e;
+	if(e->rgba){quad_emoji(l,i,e,roundf(cx*ui_scale-e->w/2.f),roundf(cy*ui_scale-e->h/2.f),a);}
+}
+
+static int emo_text(struct ui *u,int face,uint32_t cp,int px){
+	if(!fonts_is_emoji(&u->fonts,face,cp)){return -1;}
+	if(px>EMO_PX){px=EMO_PX;}
+	for(int i=EMO_TEXT;i<EMO_SLOTS;i++){
+		if(u->emo[i].cp==cp && u->emo[i].px==px){return i;}
+		if(!u->emo[i].cp){return emo_set(u,i,cp,px) ? i : -1;}
+	}
+	/* too many at once: a reset helps with old ones, not when all are in sight */
+	uint32_t now=milliseconds();
+	if(now-u->emo_reset>2000){u->emo_reset=now;u->glyphs_full=true;}
+	return -1;
+}
+
 static void quad_glyph(struct layer *l,struct glyph *g,float px,float py,struct col c){
 	quad_uv(l,0,(float)g->x/ATLAS_W,(float)g->y/ATLAS_H,(float)(g->x+g->w)/ATLAS_W,(float)(g->y+g->h)/ATLAS_H,px/ui_scale,py/ui_scale,g->w/ui_scale,g->h/ui_scale,c,1);
 }
 
 static float measure(struct ui *u,int face,const char *s,int size){
 	float w=0;int ps=phys(size);
-	while(*s){struct glyph *g=glyph(u,face,utf8(&s),ps);if(g){w+=g->adv;}}
+	while(*s){
+		uint32_t cp=utf8(&s);int e;
+		if(cp==VARIATION){continue;}
+		if((e=emo_text(u,face,cp,ps))>=0){w+=u->emo[e].e.adv;continue;}
+		struct glyph *g=glyph(u,face,cp,ps);if(g){w+=g->adv;}
+	}
 	return w;
 }
 
@@ -113,7 +167,10 @@ float text(struct ui *u,struct layer *l,int face,float x,float y,const char *s,i
 	float w=measure(u,face,s,size);int ps=phys(size);
 	float px=roundf(x*ui_scale-(align==1 ? w/2 : align==2 ? w : 0)),py=roundf(y*ui_scale);
 	while(*s){
-		struct glyph *g=glyph(u,face,utf8(&s),ps);
+		uint32_t cp=utf8(&s);int e;
+		if(cp==VARIATION){continue;}
+		if((e=emo_text(u,face,cp,ps))>=0){quad_emoji(l,e,&u->emo[e].e,roundf(px)+u->emo[e].e.left,py-u->emo[e].e.top,c.a);px+=u->emo[e].e.adv;continue;}
+		struct glyph *g=glyph(u,face,cp,ps);
 		if(!g){continue;}
 		if(g->w && g->h){quad_glyph(l,g,px+g->left,py-g->top,c);}
 		px+=g->adv;
@@ -229,6 +286,28 @@ bool page_ready(struct ui *u,int page){
 	return true;
 }
 
+static bool emoji_ready(struct ui *u){
+	uint32_t now=milliseconds();
+	if(u->emoji){
+		/* one upload a frame, however many changed */
+		if(u->emo_y1>u->emo_y0){
+			glBindTexture(GL_TEXTURE_2D,u->emoji);
+			glTexSubImage2D(GL_TEXTURE_2D,0,0,u->emo_y0,EMO_W,u->emo_y1-u->emo_y0,GL_RGBA,GL_UNSIGNED_BYTE,u->emo_px+(size_t)u->emo_y0*EMO_W*4);
+			u->emo_y0=EMO_H;u->emo_y1=0;
+		}
+		return true;
+	}
+	if(u->emo_retry && now-u->emo_retry<250){return false;}
+	if(!u->emo_px && !(u->emo_px=calloc(EMO_W*EMO_H,4))){return false;}
+	for(int i=0;i<EMO_SLOTS;i++){if(u->emo[i].e.rgba){emo_put(u,i);}}
+	vc_failed();
+	u->emoji=texture(GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,EMO_W,EMO_H,0,GL_RGBA,GL_UNSIGNED_BYTE,u->emo_px);
+	if(vc_failed()){emo_drop(u);u->emo_retry=now|1;return false;}
+	u->emo_retry=0;u->emo_y0=EMO_H;u->emo_y1=0;
+	return true;
+}
+
 void pages_trim(struct ui *u){
 	for(int i=1;i<PAGES;i++){if(u->pages[i]){glDeleteTextures(1,&u->pages[i]);u->pages[i]=0;}}
 }
@@ -236,6 +315,7 @@ void pages_trim(struct ui *u){
 void pages_drop(struct ui *u){
 	for(int i=0;i<PAGES;i++){if(u->pages[i]){glDeleteTextures(1,&u->pages[i]);u->pages[i]=0;}}
 	memset(u->nicons,0,sizeof(u->nicons));
+	emo_drop(u);
 }
 
 static void frost(struct ui *u,const unsigned char *rgb){
@@ -328,8 +408,8 @@ void layer_boxes(struct layer *l){
 
 static void draw_run(struct ui *u,const struct layer *l,int i,int n){
 	const struct run *r=&l->r[i];
-	if(r->tex>0 && !page_ready(u,r->tex-1)){return;}
-	glBindTexture(GL_TEXTURE_2D,r->tex>0 ? u->pages[r->tex-1] : u->atlas);
+	if(r->tex==TEX_EMOJI ? !emoji_ready(u) : r->tex>0 && !page_ready(u,r->tex-1)){return;}
+	glBindTexture(GL_TEXTURE_2D,r->tex==TEX_EMOJI ? u->emoji : r->tex>0 ? u->pages[r->tex-1] : u->atlas);
 	glDrawArrays(GL_TRIANGLES,r->start,(i+1<l->nr ? r[1].start : n)-r->start);
 }
 

@@ -12,6 +12,7 @@
 #include <sys/ioctl.h>
 #include <linux/input.h>
 #include "yamashell.h"
+#include "haptics.h"
 #include "config.h"
 
 struct device{
@@ -48,6 +49,7 @@ void input_focus(struct server *s,struct surface *v){
 	struct input_resource *i;
 	if(v==s->focus){return;}
 	uint32_t serial=wl_display_next_serial(s->display);
+	suggest_focus(s,v);
 
 	wl_list_for_each(i,&s->keyboards,link){if(same_client(i->resource,s->focus)){wl_keyboard_send_leave(i->resource,serial,s->focus->resource);}}
 	s->focus=v;
@@ -66,7 +68,7 @@ static void sticky_apply(struct server *s){
 	xkb_mod_mask_t shift=1u<<xkb_keymap_mod_get_index(s->keymap,XKB_MOD_NAME_SHIFT),caps=1u<<xkb_keymap_mod_get_index(s->keymap,XKB_MOD_NAME_CAPS);
 	xkb_mod_index_t lv3=xkb_keymap_mod_get_index(s->keymap,"Mod5");
 	xkb_mod_mask_t fn=lv3==XKB_MOD_INVALID ? 0 : 1u<<lv3;
-	xkb_mod_mask_t latched=(s->sticky_shift==1 ? shift : 0)|(s->sticky_fn==1 ? fn : 0);
+	xkb_mod_mask_t latched=(s->sticky_shift==1 ? shift : 0)|(s->sticky_fn==1 ? fn : 0)|(s->sticky_ctrl ? 1u<<xkb_keymap_mod_get_index(s->keymap,XKB_MOD_NAME_CTRL) : 0);
 	xkb_mod_mask_t locked=(xkb_state_serialize_mods(s->keys,XKB_STATE_MODS_LOCKED)&~(caps|fn))|(s->sticky_shift==2 ? caps : 0)|(s->sticky_fn==2 ? fn : 0);
 	xkb_state_update_mask(s->keys,xkb_state_serialize_mods(s->keys,XKB_STATE_MODS_DEPRESSED),latched,locked,0,0,
 		xkb_state_serialize_layout(s->keys,XKB_STATE_LAYOUT_EFFECTIVE));
@@ -102,7 +104,14 @@ static void sticky_used(struct server *s){
 	bool changed=false;
 	if(s->sticky_shift==1){s->sticky_shift=0;changed=true;}
 	if(s->sticky_fn==1){s->sticky_fn=0;changed=true;}
+	if(s->sticky_ctrl){s->sticky_ctrl=false;changed=true;}
 	if(changed){sticky_apply(s);}
+}
+
+int input_mods(struct server *s){
+	static const char *const names[]={XKB_MOD_NAME_SHIFT,"Mod5",XKB_MOD_NAME_CTRL};int mods=0;
+	for(int i=0;i<3;i++){if(xkb_state_mod_name_is_active(s->keys,names[i],XKB_STATE_MODS_EFFECTIVE)>0){mods|=1<<i;}}
+	return mods|(s->sticky_shift ? MOD_SHIFT : 0);
 }
 
 static void next_layout(struct server *s){
@@ -121,6 +130,7 @@ static int sym_hold(void *data){
 
 static void sym_key(struct server *s,uint32_t state){
 	bool two=xkb_keymap_num_layouts(s->keymap)>1;
+	if(state && ui_symbols_press(s)){s->sym_grabbed=s->sym_held=true;return;}
 	if(state){
 		bool shifted=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE);
 		s->sym_grabbed=true;s->sym_held=false;
@@ -131,6 +141,7 @@ static void sym_key(struct server *s,uint32_t state){
 	}
 	wl_event_source_timer_update(s->sym_hold,0);
 	if(s->sym_grabbed && !s->sym_held){next_layout(s);}
+	else if(s->sym_grabbed){ui_symbols_release(s);}
 	s->sym_grabbed=false;
 }
 
@@ -143,11 +154,11 @@ void input_type(struct server *s,uint32_t cp){
 		" xkb_symbols \"y\" { key <K1> { [ %s ] }; };\n};\n",name);
 	int fd=memfd_create("yamashell-type",MFD_CLOEXEC);
 	if(fd<0 || len<0 || len>=(int)sizeof(text) || write(fd,text,(size_t)len+1)!=len+1){if(fd>=0){close(fd);}return;}
-	uint32_t time=milliseconds();struct input_resource *i;
+	uint32_t time=milliseconds();struct input_resource *i;bool ctrl=input_mods(s)&MOD_CTRL;
 	wl_list_for_each(i,&s->keyboards,link){
 		if(!same_client(i->resource,s->focus)){continue;}
 		wl_keyboard_send_keymap(i->resource,WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,fd,(uint32_t)len+1);
-		wl_keyboard_send_modifiers(i->resource,wl_display_next_serial(s->display),0,0,0,0);
+		wl_keyboard_send_modifiers(i->resource,wl_display_next_serial(s->display),ctrl ? 4 : 0,0,0,0);
 		wl_keyboard_send_key(i->resource,wl_display_next_serial(s->display),time,1,WL_KEYBOARD_KEY_STATE_PRESSED);
 		wl_keyboard_send_key(i->resource,wl_display_next_serial(s->display),time,1,WL_KEYBOARD_KEY_STATE_RELEASED);
 		wl_keyboard_send_keymap(i->resource,WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,s->keymap_fd,s->keymap_size);
@@ -160,6 +171,8 @@ void input_type(struct server *s,uint32_t cp){
 void input_key(struct server *s,uint32_t time,uint32_t key,uint32_t state){
 	if(key>KEY_MAX || state>1){return;}
 	if(power_key(s,key,state)){return;}
+	if(key==KEY_PICKUP_PHONE && (state ? s->answer_tab && !ui_call_shown(s) : s->answer_held)){key=KEY_TAB;s->answer_held=state;}
+	if(state && s->key_vibra){haptics_key();}
 	uint32_t n=0;
 	while(n<s->npressed && s->pressed[n]!=key){n++;}
 	if(state && n==s->npressed && n<256){s->pressed[s->npressed++]=key;}
@@ -174,7 +187,9 @@ void input_key(struct server *s,uint32_t time,uint32_t key,uint32_t state){
 		*st=(*st+1)%3;s->mod_tap=0;tapped=true;
 	}
 	if(key==KEY_COMPOSE && ((state && !ui_locked(s)) || s->sym_grabbed)){sym_key(s,state);return;}
-	if(ui_key(s,key,state)){if(tapped){sticky_apply(s);}return;}
+	bool held=s->sent[key/8]&1<<key%8;
+	if(!state){s->sent[key/8]&=(unsigned char)~(1<<key%8);}
+	if(ui_key(s,key,state) && (state || !held)){if(tapped){sticky_apply(s);}return;}
 	if(key==KEY_TAB && !state && s->tab_grabbed){s->tab_grabbed=false;return;}
 	if(state && key==KEY_TAB && xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)){
 		s->tab_grabbed=true;
@@ -183,6 +198,7 @@ void input_key(struct server *s,uint32_t time,uint32_t key,uint32_t state){
 		return;
 	}
 
+	if(state){s->sent[key/8]|=(unsigned char)(1<<key%8);}
 	uint32_t serial=wl_display_next_serial(s->display);
 	struct input_resource *i;
 	wl_list_for_each(i,&s->keyboards,link){if(same_client(i->resource,s->focus)){
@@ -190,6 +206,15 @@ void input_key(struct server *s,uint32_t time,uint32_t key,uint32_t state){
 	}}
 	if(tapped){sticky_apply(s);}
 	else if(state && !modifier(key)){sticky_used(s);}
+}
+
+void input_key_send(struct server *s,uint32_t key,uint32_t state){
+	uint32_t time=milliseconds();struct input_resource *i;
+	wl_list_for_each(i,&s->keyboards,link){if(same_client(i->resource,s->focus)){
+		if(state){modifiers(s,i->resource,wl_display_next_serial(s->display));}
+		wl_keyboard_send_key(i->resource,wl_display_next_serial(s->display),time,key,state);
+	}}
+	if(!state){sticky_used(s);}
 }
 
 void input_key_tap(struct server *s,uint32_t key){
@@ -296,7 +321,7 @@ static void get_keyboard(struct wl_client *c,struct wl_resource *r,uint32_t id){
 	struct wl_resource *k=new_resource(c,&wl_keyboard_interface,wl_resource_get_version(r),id,&s->keyboards,&keyboard_impl,s);
 	if(!k){return;}
 	wl_keyboard_send_keymap(k,WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,s->keymap_fd,s->keymap_size);
-	if(wl_resource_get_version(k)>=4){wl_keyboard_send_repeat_info(k,20,500);}
+	if(wl_resource_get_version(k)>=4){wl_keyboard_send_repeat_info(k,s->repeat_rate,s->repeat_delay);}
 	if(same_client(k,s->focus)){keyboard_enter(s,k,wl_display_next_serial(s->display));}
 }
 
@@ -351,12 +376,27 @@ static int device_read(int fd,uint32_t mask,void *data){
 
 static const struct{const char *name,*layout,*variant;}keyboards[]={{"ru","e6,e6",",ru"},{"en","e6","en"},{"fi","e6","fi"}};
 
+static int number(const char *key,int def,int lo,int hi){
+	char v[16];int n=config_get(key,v,sizeof(v)) ? atoi(v) : def;
+	return n<lo || n>hi ? def : n;
+}
+
+static void typing_settings(struct server *s){
+	int rate=number("key_repeat",1,0,1) ? number("repeat_rate",20,1,60) : 0,delay=number("repeat_delay",500,100,2000);
+	struct input_resource *i;
+	s->answer_tab=number("answer_tab",1,0,1);s->key_vibra=number("key_vibra",0,0,1);s->suggest=number("suggest",1,0,1);
+	if(rate==s->repeat_rate && delay==s->repeat_delay){return;}
+	s->repeat_rate=rate;s->repeat_delay=delay;
+	wl_list_for_each(i,&s->keyboards,link){if(wl_resource_get_version(i->resource)>=4){wl_keyboard_send_repeat_info(i->resource,rate,delay);}}
+}
+
 void input_keymap(struct server *s){
 	char kb[8]="",sw[16]="",st[8]="";
 	config_get("keyboard",kb,sizeof(kb));config_get("layout_switch",sw,sizeof(sw));config_get("sticky_keys",st,sizeof(st));
 	s->sym_shift=!strcmp(sw,"shift_sym");
 	s->sticky=strcmp(st,"off")!=0;
 	if(!s->sticky && s->keymap && (s->sticky_shift || s->sticky_fn)){s->sticky_shift=s->sticky_fn=0;sticky_apply(s);}
+	typing_settings(s);
 	int k=0;
 	for(int i=0;i<(int)(sizeof(keyboards)/sizeof(*keyboards));i++){if(!strcmp(kb,keyboards[i].name)){k=i;}}
 	if(s->keymap && !strcmp(s->keyboard,keyboards[k].name)){return;}
@@ -389,12 +429,19 @@ void input_keymap(struct server *s){
 	ui_language(s);
 }
 
+static const char *const codes[][2]={{"English","EN"},{"Russian","RU"},{"Finnish","FI"},{"Swedish","SV"}};
+
+void input_layout(struct server *s,char *out,size_t n){
+	const char *name=xkb_keymap_layout_get_name(s->keymap,xkb_state_serialize_layout(s->keys,XKB_STATE_LAYOUT_EFFECTIVE)),*code="EN";
+	for(size_t i=0;name && i<sizeof(codes)/sizeof(*codes);i++){if(!strncmp(name,codes[i][0],strlen(codes[i][0]))){code=codes[i][1];}}
+	snprintf(out,n,"%c%c",code[0]|32,code[1]|32);
+}
+
 void input_language(struct server *s,char *out,size_t n){
 	char lang[4]="";
 	const char *mode=s->sticky_fn ? "123" : s->sticky_shift==2 ? "ABC" : s->sticky_shift==1 ? "Abc" : "";
 	const char *name=xkb_keymap_num_layouts(s->keymap)>1 ? xkb_keymap_layout_get_name(s->keymap,xkb_state_serialize_layout(s->keys,XKB_STATE_LAYOUT_EFFECTIVE)) : NULL;
 
-	static const char *const codes[][2]={{"English","EN"},{"Russian","RU"},{"Finnish","FI"},{"Swedish","SV"}};
 	for(size_t i=0;name && !lang[0] && i<sizeof(codes)/sizeof(*codes);i++){if(!strncmp(name,codes[i][0],strlen(codes[i][0]))){snprintf(lang,sizeof(lang),"%s",codes[i][1]);}}
 	if(name && !lang[0]){snprintf(lang,sizeof(lang),"%.2s",name);}
 	snprintf(out,n,"%s%s%s",lang,lang[0] && mode[0] ? " " : "",mode);

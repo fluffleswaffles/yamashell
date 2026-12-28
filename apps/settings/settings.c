@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <stdint.h>
+#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,8 @@
 #include "apps.h"
 #include "sysinfo.h"
 #include "devmenu.h"
+#include "wlan.h"
+#include "bt.h"
 #include "libryui.h"
 
 #define INFOS 24
@@ -60,12 +63,15 @@ static const struct{const char *conf,*title,*sub;}langs[]={
 static bool is_e6,reopen;
 static char apn[101];
 
-enum{P_CONTACTS,P_MESSAGES,P_DIM,P_SLEEP,P_SIZE};
+enum{P_CONTACTS,P_MESSAGES,P_DIM,P_SLEEP,P_SIZE,P_LIGHT,P_DELAY,P_RATE};
 static const struct{const char *title,*conf,*none;int def,times[7];}pickers[]={
 	{N_("Contacts key"),"key_contacts",N_("Nothing"),0,{0}},{N_("Messages key"),"key_messages",N_("App menu"),0,{0}},
 	{N_("Dim the screen after"),"dim_seconds",NULL,30,{15,30,60,120,0,-1}},
 	{N_("Turn the screen off after"),"sleep_seconds",NULL,60,{30,60,120,300,600,0,-1}},
 	{N_("Display size"),"scale",NULL,100,{85,100,115,130,-1}},
+	{N_("Turn the light off after"),"keylight_seconds",NULL,5,{3,5,10,30,60,-1}},
+	{N_("Delay before repeating"),"repeat_delay",NULL,500,{250,350,500,750,1000,-1}},
+	{N_("Repeat speed"),"repeat_rate",NULL,20,{10,15,20,30,40,-1}},
 };
 static const struct{int level;uint32_t icon;}sound_levels[]={{LEVEL_RING,RYUI_I_RINGTONE},{LEVEL_NOTIFY,RYUI_I_NOTIFICATIONS},{LEVEL_ALARM,RYUI_I_ALARM},{LEVEL_VIBRA,RYUI_I_VIBRATION}};
 #define NSOUND_LEVELS (int)(sizeof(sound_levels)/sizeof(*sound_levels))
@@ -118,6 +124,8 @@ static void time_text(int sec,char *buf,size_t n){
 
 static void value_text(int k,int v,char *buf,size_t n){
 	static const char *sizes[NSCALES]={N_("Small"),N_("Default"),N_("Large"),N_("Larger")};
+	if(k==P_DELAY){snprintf(buf,n,_("%d ms"),v);return;}
+	if(k==P_RATE){snprintf(buf,n,P_("%d time a second","%d times a second",(unsigned long)v),v);return;}
 	if(k!=P_SIZE){time_text(v,buf,n);return;}
 	snprintf(buf,n,"%d %%",v);
 	for(int i=0;i<NSCALES;i++){if(scales[i]==v){snprintf(buf,n,_("%1$s, %2$d %%"),_(sizes[i]),v);}}
@@ -297,6 +305,30 @@ static const char *kbd_conf(int i){return kbds[i].conf;}
 static const char *switch_conf(int i){return switches[i].conf;}
 static const char *lang_conf(int i){return langs[i].conf;}
 
+static void flip_setting(ryui_node *n,void *data){
+	(void)n;const char *key=data;
+	if(!strcmp(key,"touch_vibra") && !setting_on("vibra",true)){return;}
+	flip(key,setting_on(key,strcmp(key,"lock_auto")!=0 && strcmp(key,"mobile_data")!=0 && strcmp(key,"key_vibra")!=0));
+}
+
+static ryui_node *check_row(ryui_node *p,const char *title,const char *sub,const char *key,bool def){
+	ryui_node *r=ryui_row(p,title,sub);ryui_check(r,setting_on(key,def));ryui_on(r,flip_setting,(void *)key);
+	return r;
+}
+
+static void forget_done(int b){
+	const char *base=getenv("XDG_DATA_HOME"),*home=getenv("HOME");char path[512];glob_t g;
+	if(b!=1){return;}
+	if(base && *base){snprintf(path,sizeof(path),"%s/yamashell/words-*",base);}
+	else{snprintf(path,sizeof(path),"%s/.local/share/yamashell/words-*",home ? home : "/root");}
+	if(!glob(path,0,NULL,&g)){for(size_t i=0;i<g.gl_pathc;i++){unlink(g.gl_pathv[i]);}globfree(&g);}
+	ryui_feel(RYUI_FEEL_CONFIRM);
+}
+static void forget_words(ryui_node *n,void *data){
+	(void)n;(void)data;const char *buttons[]={_("Cancel"),_("Forget")};
+	ryui_alert(_("Forget learned words?"),_("The phone learned them from your typing and keeps them to itself."),buttons,2,forget_done);
+}
+
 static void build_keyboard(ryui_node *p,void *data){
 	(void)data;int kbd=conf_pick("keyboard",NKBDS,kbd_conf),sw=conf_pick("layout_switch",NSWITCHES,switch_conf);
 	ryui_section(p,_("Keyboard version"));
@@ -309,6 +341,18 @@ static void build_keyboard(ryui_node *p,void *data){
 	if(!kbds[kbd].two){ryui_note(p,_("This keyboard has one language"));}
 	ryui_section(p,_("Shift and Fn"));
 	ryui_node *r=ryui_row(p,_("Sticky Shift and Fn"),_("Tap once for one key, twice to lock"));ryui_check(r,setting_is("sticky_keys","on","on"));ryui_on(r,toggle_sticky,NULL);
+	ryui_section(p,_("Typing"));
+	check_row(p,_("Repeat held keys"),_("In text, and up and down in lists"),"key_repeat",true);
+	if(setting_on("key_repeat",true)){picker_row(p,P_DELAY);picker_row(p,P_RATE);}
+	r=check_row(p,_("Vibrate on key press"),NULL,"key_vibra",false);
+	if(!setting_on("vibra",true)){ryui_dim(r);}
+	check_row(p,_("Answer key as Tab"),_("It still answers calls"),"answer_tab",true);
+	ryui_section(p,_("Suggested words"));
+	check_row(p,_("Suggest words"),setting_on("answer_tab",true) ? _("The answer key takes the first, again for the next") : _("Tap the one you mean"),"suggest",true);
+	if(setting_on("suggest",true)){ryui_node *w=ryui_row(p,_("Forget learned words"),NULL);ryui_on(w,forget_words,NULL);}
+	ryui_section(p,_("Keyboard light"));
+	check_row(p,_("Light up while typing"),NULL,"keylight",true);
+	if(setting_on("keylight",true)){picker_row(p,P_LIGHT);}
 	ryui_section(p,_("One-touch keys"));
 	picker_row(p,P_CONTACTS);picker_row(p,P_MESSAGES);
 	ryui_note(p,_("Holding a key keeps its own action"));
@@ -319,7 +363,6 @@ static void build_language(ryui_node *p,void *data){
 	(void)data;int cur=conf_pick("language",NLANGS,lang_conf);
 	ryui_section(p,_("System language"));
 	for(int i=0;i<NLANGS;i++){ryui_node *r=ryui_row(p,langs[i].title,langs[i].sub);ryui_mark(r,i==cur);ryui_on(r,pick_lang,ARG(i));}
-	ryui_note(p,_("Only English is available for now"));
 }
 static void open_language(ryui_node *n,void *data){(void)n;(void)data;push(_("Language"),build_language,NULL);}
 
@@ -327,7 +370,7 @@ static const struct{const char *title,*sub;uint32_t icon;ryui_fn open;}style_row
 	{N_("Wallpapers"),N_("Home screen picture"),RYUI_I_WALLPAPER,open_walls},{N_("Color accent"),N_("Shell and app colors"),RYUI_I_PALETTE,open_accent},
 	{N_("Font"),N_("Shell and app text"),RYUI_I_FONT,open_fonts},
 },language_rows[2]={
-	{N_("Keyboard"),N_("Layouts and one-touch keys"),RYUI_I_KEYBOARD,open_keyboard},{N_("Language"),N_("System language"),RYUI_I_LANGUAGE,open_language},
+	{N_("Keyboard"),N_("Layouts, typing, light"),RYUI_I_KEYBOARD,open_keyboard},{N_("Language"),N_("System language"),RYUI_I_LANGUAGE,open_language},
 };
 
 /* lock screen: setting the screen lock in a modal, the current one first, then the new one twice */
@@ -397,18 +440,6 @@ static void aod_toggle(ryui_node *n,void *data){
 	if(config_aod()){config_set("aod","0");ryui_feel(RYUI_FEEL_OFF);}
 	else if(is_e6){ryui_alert(_("Always-on display"),_("The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off."),buttons,2,aod_answer);}
 	else{aod_answer(1);}
-}
-
-/* data: the config key, on unless it is lock_auto */
-static void flip_setting(ryui_node *n,void *data){
-	(void)n;const char *key=data;
-	if(!strcmp(key,"touch_vibra") && !setting_on("vibra",true)){return;}
-	flip(key,setting_on(key,strcmp(key,"lock_auto")!=0 && strcmp(key,"mobile_data")!=0));
-}
-
-static ryui_node *check_row(ryui_node *p,const char *title,const char *sub,const char *key,bool def){
-	ryui_node *r=ryui_row(p,title,sub);ryui_check(r,setting_on(key,def));ryui_on(r,flip_setting,(void *)key);
-	return r;
 }
 
 static void build_lock(ryui_node *p){
@@ -554,6 +585,8 @@ static void build_section(ryui_node *p,void *data){
 		return;
 	}
 	for(int i=0;i<4 && s->rows[i].title;i++){
+		if(INT(data)==0 && i==0 && wlan_present()){char buf[96];ryui_node *r=ryui_row(p,_("Wi-Fi"),wlan_text(buf,sizeof(buf)));ryui_icon(r,s->rows[i].icon);ryui_on(r,wlan_open,NULL);continue;}
+		if(INT(data)==0 && i==1 && bt_present()){char buf[96];ryui_node *r=ryui_row(p,_("Bluetooth"),bt_text(buf,sizeof(buf)));ryui_icon(r,s->rows[i].icon);ryui_on(r,bt_open,NULL);continue;}
 		if(INT(data)==0 && i==2){ryui_node *r=ryui_row(p,_("SIM"),_("Modem and startup"));ryui_icon(r,s->rows[i].icon);ryui_on(r,open_sim,NULL);continue;}
 		ryui_node *r=ryui_row(p,_(s->rows[i].title),_("Not available yet"));ryui_icon(r,s->rows[i].icon);ryui_dim(r);
 	}
@@ -570,7 +603,7 @@ static void open_section(ryui_node *n,void *data){
 		if(!device){char name[64];snprintf(name,sizeof(name),"yamashell-device-%s",config_device());device=icon_load(name,ryui_picture_px(RYUI_LARGE));}
 	}
 	ryui_node *p=ryui_page(_(sections[i].title),false);ryui_page_build(p,build_section,data);
-	if(sections[i].kind==K_BATTERY){ryui_page_poll(p,1000);}
+	if(sections[i].kind==K_BATTERY || i==0){ryui_page_poll(p,1000);}
 	ryui_push(p);
 }
 
@@ -583,6 +616,8 @@ static void build_root(ryui_node *p,void *data){
 static void open_first(void *data){
 	const char *name=data;
 	for(int i=0;i<NSECTIONS;i++){
+		if(!strcmp(name,"wlan") && i==0){open_section(NULL,ARG(i));wlan_open(NULL,NULL);}
+		if(!strcmp(name,"bluetooth") && i==0){open_section(NULL,ARG(i));bt_open(NULL,NULL);}
 		if(!strcmp(name,"display") && sections[i].kind==K_DISPLAY){open_section(NULL,ARG(i));}
 		if(!strcmp(name,"aod") && sections[i].kind==K_LOCK){open_section(NULL,ARG(i));if(!config_aod()){aod_toggle(NULL,NULL);}}
 	}

@@ -1185,6 +1185,27 @@ done:
 	app_redraw();
 }
 
+static ryui_node *worded(void){
+	ryui_node *p=ryui_top(),*f=p ? view(p)->fnode : NULL;
+	return f && f->kind==N_FIELD && !f->off && (f->input==RYUI_TEXT || f->input==RYUI_MULTILINE) ? f : NULL;
+}
+
+bool app_edit(const char **text,unsigned *cursor,bool *lines){
+	ryui_node *f=worded();
+	if(f){*text=f->field.value;*cursor=f->field.cursor;*lines=f->input==RYUI_MULTILINE;}
+	return f!=NULL;
+}
+
+void app_edited(unsigned back,const char *s){
+	ryui_node *n=worded();
+	if(!n || back>n->field.cursor){return;}
+	struct field *f=&n->field;size_t len=strlen(f->value);
+	if(len-back+strlen(s)>=f->capacity || (*s && n->accept && !n->accept(s))){return;}
+	memmove(f->value+f->cursor-back,f->value+f->cursor,len-f->cursor+1);f->cursor-=back;
+	if(*s){field_text(f,s);}
+	dirty=true;settle();app_redraw();
+}
+
 bool ryui_text(const char *s){
 	ryui_node *p=ryui_top();
 	if(!p){return false;}

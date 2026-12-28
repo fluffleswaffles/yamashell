@@ -7,8 +7,10 @@
 void field_end(struct field *f){f->cursor=strlen(f->value);}
 void field_init(struct field *f,char *value,unsigned capacity,bool numeric){*f=(struct field){value,capacity,0,numeric};field_end(f);}
 
-static unsigned previous(struct field *f){unsigned p=f->cursor;if(p){do{p--;}while(p && ((unsigned char)f->value[p]&0xc0)==0x80);}return p;}
-static unsigned next(struct field *f){unsigned p=f->cursor;if(f->value[p]){do{p++;}while(((unsigned char)f->value[p]&0xc0)==0x80);}return p;}
+static bool variation(const char *s){return !strncmp(s,"\xef\xb8\x8f",3);}
+static unsigned back(const char *s,unsigned p){if(p){do{p--;}while(p && ((unsigned char)s[p]&0xc0)==0x80);}return p;}
+static unsigned previous(struct field *f){unsigned p=back(f->value,f->cursor);return p && variation(f->value+p) ? back(f->value,p) : p;}
+static unsigned next(struct field *f){unsigned p=f->cursor;if(f->value[p]){do{p++;}while(((unsigned char)f->value[p]&0xc0)==0x80);if(variation(f->value+p)){p+=3;}}return p;}
 
 bool field_key(struct field *f,uint32_t key){
 	unsigned length=strlen(f->value),p=f->cursor;

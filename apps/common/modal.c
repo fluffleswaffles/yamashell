@@ -37,13 +37,17 @@ static bool stacked(void){
 	return false;
 }
 static float buttons_h(void){return stacked() ? m.n*BTN_H+(m.n-1)*GAP : BTN_H;}
-static float card_h(void){return PAD+26+12+body_h()+18+(m.entry ? FIELD_H+34 : 0)+buttons_h()+PAD;}
+static float full_h(void){return PAD+26+12+body_h()+18+(m.entry ? FIELD_H+34 : 0)+buttons_h()+PAD;}
+static int cut(void){return !m.entry || full_h()<=app_h-keyboard_height() ? 0 : 38+FIELD_H+12+buttons_h()+20<=app_h-keyboard_height() ? 1 : 2;}
+static float pad(void){return cut() ? 10 : PAD;}
+static float field_top(void){int k=cut();return k==2 ? 10 : k ? 48 : PAD+26+12+body_h()+14;}
+static float card_h(void){return cut() ? field_top()+FIELD_H+12+buttons_h()+10 : full_h();}
 static float card_x(void){return (app_w-card_w())/2;}
 
 static float card_y(void){return (app_h-(m.entry ? keyboard_height() : 0)-card_h())/2+(1-m.show.x)*40;}
 
 static void button_box(int i,float *x,float *y,float *w){
-	float bottom=card_y()+card_h()-PAD;
+	float bottom=card_y()+card_h()-pad();
 	if(stacked()){*w=card_w()-2*PAD;*x=card_x()+PAD;*y=bottom-buttons_h()+i*(BTN_H+GAP);return;}
 	*w=(card_w()-2*PAD-(m.n-1)*GAP)/m.n;
 	*x=card_x()+PAD+i*(*w+GAP);
@@ -126,10 +130,12 @@ void modal_draw(void){
 	ry_card(x,y,w,card_h(),s);
 	/* a new step slides in from the right */
 	float c=s*clampf(m.swap.x,0,1),cx=x+(1-clampf(m.swap.x,0,1))*24;
-	ry_label_fit(RY_T_CARD,cx+PAD,y+PAD+20,w-2*PAD,m.title,0,c);
-	ry_paragraph(RY_T_BODY,cx+PAD,y+PAD+26+12+16,w-2*PAD,m.body,c);
+	int k=cut();
+	if(k && m.error[0]){if(k==1){ry_label_tint(RY_T_SUB,x+PAD,y+30,w-2*PAD,m.error,0,C_ERROR,s);}}
+	else if(k<2){ry_label_fit(RY_T_CARD,cx+PAD,y+pad()+20,w-2*PAD,m.title,0,c);}
+	if(!k){ry_paragraph(RY_T_BODY,cx+PAD,y+PAD+26+12+16,w-2*PAD,m.body,c);}
 	if(m.entry){
-		float fy=y+PAD+26+12+body_h()+14,fw=w-2*PAD,sx=x+PAD+m.shake.x*30;
+		float fy=y+field_top(),fw=w-2*PAD,sx=x+PAD+m.shake.x*30;
 		ry_field(x+PAD,fy,fw,FIELD_H,true,m.error[0],s);
 		int n=0;
 		for(const char *p=m.value;*p;p++){if(((unsigned char)*p&0xc0)!=0x80){n++;}}
@@ -142,7 +148,7 @@ void modal_draw(void){
 		}
 		else{ry_mask(sx+14,fy+FIELD_H/2,n,fw,app_modal_caret(),s);}
 		if(!n){ry_text(F_TEXT,x+PAD+22,fy+28,m.numeric ? _("Digits") : _("Type here"),16,C_WHITE,.35f*c,0);}
-		if(m.error[0]){ry_label_tint(RY_T_SUB,x+PAD,fy+FIELD_H+22,fw,m.error,0,C_ERROR,s);}
+		if(m.error[0] && !k){ry_label_tint(RY_T_SUB,x+PAD,fy+FIELD_H+22,fw,m.error,0,C_ERROR,s);}
 		keyboard_draw(m.numeric);
 	}
 	for(int i=0;i<m.n;i++){
@@ -189,6 +195,7 @@ bool modal_key(uint32_t key){
 	if(m.entry && key==KEY_BACKSPACE){
 		size_t n=strlen(m.value);
 		while(n && ((unsigned char)m.value[--n]&0xc0)==0x80){}
+		if(!strcmp(m.value+n,"\xef\xb8\x8f")){while(n && ((unsigned char)m.value[--n]&0xc0)==0x80){}}
 		m.value[n]=0;app_redraw();
 		return true;
 	}

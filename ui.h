@@ -26,6 +26,14 @@
 #define PAGE_H (2*CELL)
 #define PAGE_CELLS (ATLAS_W/CELL*(PAGE_H/CELL))
 #define PAGES 16
+#define EMO_CELL 42 /* the symbols window's keys and tabs first, then the emojis in texts */
+#define EMO_COLS 12
+#define EMO_PX 33 /* the largest that fits a cell */
+#define EMO_W 512
+#define EMO_H 256
+#define EMO_SLOTS 72
+#define EMO_TEXT 36
+#define TEX_EMOJI (PAGES+1)
 #define NOTE_SLOTS 8 /* the last icon slots: notification icons, 40 + 20 side by side */
 #define ASSETS "/usr/share/yamashell/"
 #define SEARCH_H 40
@@ -51,7 +59,8 @@ struct layer{GLuint vbo;struct vtx *v;struct run *r;int n,cap,nr,rcap,drawn;uint
 struct item{int layer,act,arg;float x,y,w,h;int ref;};
 struct glyph{uint32_t cp;int face,size,x,y,w,h,left,top,adv;};
 struct toggle{const char *name;uint32_t icon;bool on,na;};
-struct status{int pct;bool charging,charger,usb,data;int signal,rat,charge_mode;};
+struct status{int pct;bool charging,charger,usb,data,wlan,bt;int signal,rat,charge_mode;};
+struct emo{uint32_t cp;int px;struct emoji e;};
 struct nicon{char name[160];bool ok;uint32_t used;};
 struct desk;
 struct ui{
@@ -60,6 +69,7 @@ struct ui{
 	GLint off,px,sc;
 	struct fonts fonts;
 	unsigned char *pixels;
+	GLuint emoji;struct emo emo[EMO_SLOTS];uint32_t emo_retry,emo_reset;unsigned char *emo_px;int emo_y0,emo_y1;
 	GLuint pages[PAGES];int ncells;uint32_t page_retry; /* the VC had no memory for a page then */
 	int ax,ay,arow,dirty_y0,dirty_y1;
 	struct glyph glyphs[640];int nglyphs;bool glyphs_full;
@@ -85,7 +95,7 @@ struct ui{
 	uint32_t anim_time,move_time;
 	struct wl_event_source *clock,*hold,*press,*child,*poll,*uevent,*udc,*toast_hide,*conf,*osd_hide,*jack_hide,*torch_off;
 	char lang[12];bool lang_shown;
-	struct spring sym;int sym_focus;
+	struct spring sym;struct symbols *symbols;struct suggest *suggest;
 	struct spring osd,osd_more,jack_osd;int osd_levels[4],osd_drag,shade_levels[2],slider_pending[2];bool slider_unsaved[2];uint64_t conf_hash; /* the volume plate, osd_more opens all four sound levels */
 	bool locked,aod;struct spring lock,charge;
 	struct pin *pin;struct spring auth; /* the PIN pane under the lock screen while a screen lock is set */
@@ -112,6 +122,8 @@ extern struct toggle toggles[NTOGGLES];
 /* Material Icons code points, system pictograms only: apps bring their own icons */
 #define I_USB 0xe1e0
 #define I_DATA 0xe8d5 /* swap_vert, mobile data up */
+#define I_WLAN 0xe63e
+#define I_BT 0xe1a7
 #define I_BATTERY 0xe1a5
 #define I_CHARGING 0xe1a3
 #define I_NOTE 0xe7f4
@@ -153,6 +165,9 @@ float text(struct ui *u,struct layer *l,int face,float x,float y,const char *s,i
 void text_fold(struct ui *u,struct layer *l,int face,float x,float y,const char *s,int size,struct col c,float hinge,int half,float k);
 float text_width(struct ui *u,int face,const char *s,int size);
 void fit_text(struct ui *u,int face,const char *s,int size,float max,char *out,size_t n);
+bool emo_set(struct ui *u,int slot,uint32_t cp,int px);
+void emo_draw(struct ui *u,struct layer *l,int slot,float cx,float cy,float a);
+void emo_drop(struct ui *u);
 void icon(struct ui *u,struct layer *l,float cx,float cy,uint32_t cp,int size,struct col c);
 void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h);
 void wallpaper(struct ui *u);
@@ -209,9 +224,23 @@ void osd_draw(struct ui *u,struct layer *dyn);
 bool osd_touch(struct server *s,double x,double y,int state);
 void jack_osd_draw(struct ui *u,struct layer *dyn);
 
+/* suggest.c */
+bool suggest_key(struct server *s,uint32_t key,uint32_t state);
+bool suggest_at(struct server *s,double y);
+void suggest_press(struct server *s,double x,int state);
+void suggest_draw(struct server *s,struct layer *dyn);
+int suggest_height(struct server *s);
+void suggest_language(struct server *s);
+void suggest_init(struct server *s);
+void suggest_finish(struct server *s);
+/* symbols.c */
 bool symbols_key(struct server *s,uint32_t key,uint32_t state);
-bool symbols_touch(struct server *s,double x,double y);
-void symbols_draw(struct ui *u,struct layer *dyn);
+bool symbols_touch(struct server *s,double x,double y,int state);
+void symbols_draw(struct server *s,struct layer *dyn);
+void symbols_init(struct ui *u);
+void symbols_step(struct ui *u,float dt);
+bool symbols_moving(struct ui *u);
+void symbols_finish(struct ui *u);
 void shade_init(struct server *s);
 void shade_torch(struct server *s,bool on);
 void shade_sound_mode(struct server *s,int mode);

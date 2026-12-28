@@ -5,6 +5,7 @@
 #include <stdbool.h>
 enum{HAPTIC_TICK,HAPTIC_CLICK,HAPTIC_HEAVY,HAPTIC_ON,HAPTIC_OFF,HAPTIC_CONFIRM,HAPTIC_REJECT,HAPTIC_UNLOCK,HAPTIC_NOTE,HAPTIC_RING,HAPTIC_COUNT};
 void haptics_play(int effect);
+void haptics_key(void);
 void haptics_texture(float level);
 void haptics_ring(bool on);
 void haptics_reload(void);

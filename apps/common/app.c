@@ -22,6 +22,7 @@
 #include <GLES2/gl2.h>
 #include "xdg-shell-client.h"
 #include "idle-inhibit-client.h"
+#include "text-input-client.h"
 #include "app.h"
 
 #define ASSETS "/usr/share/yamashell/"
@@ -44,6 +45,7 @@ static struct{
 	struct xdg_wm_base *wm;
 	struct zwp_idle_inhibit_manager_v1 *idle;struct zwp_idle_inhibitor_v1 *awake;
 	struct wl_seat *seat;
+	struct zwp_text_input_manager_v3 *words;struct zwp_text_input_v3 *input;
 	struct xkb_context *xkb;
 	struct xkb_keymap *keymap;
 	struct xkb_state *keys;
@@ -55,11 +57,13 @@ static struct{
 	struct glyph glyphs[GLYPHS];int nglyphs,slot[SLOTS],ax,ay,arow,dirty0,dirty1;
 	struct tex tex[TEXTURES];int ntex;size_t tex_bytes;uint32_t frames;
 	struct vtx v[QUADS*4];int nq,first;
-	int pw,ph,touch;uint32_t last;
+	int pw,ph,bounds,touch;uint32_t last;
 	bool configured,quit,redraw,moving,resized,focused,caret,activated;
 	bool suspended; /* out of sight */
 	uint32_t edited,wake,stepped;
+	uint32_t held,again;char held_text[64];int rate,delay; /* key repeat */
 	bool numeric,touchscreen;
+	const char *field;char typed[400];unsigned cursor,back;bool inside;uint32_t commits;char insert[256]; /* what the shell knows of the text */
 	int watch;void (*ready)(void);
 }a={.pw=640,.ph=450,.touch=-1,.watch=-1};
 /* the glyph atlas' coverage, uploaded from here */
@@ -95,10 +99,27 @@ static void upload(void){
 	a.dirty0=ATLAS;a.dirty1=0;
 }
 
+#define SHEET_W 512
+#define SHEET_H 256
+#define EMOJIS 512
+static struct{
+	GLuint id;unsigned char *px;int ax,ay,row,dirty0,dirty1,n;
+	struct cell{uint32_t cp;int px;short x,y,w,h,left,top;}e[EMOJIS];
+}sheet;
+
+static void sheet_upload(void){
+	if(sheet.dirty1<=sheet.dirty0){return;}
+	glBindTexture(GL_TEXTURE_2D,sheet.id);
+	glTexSubImage2D(GL_TEXTURE_2D,0,0,sheet.dirty0,SHEET_W,sheet.dirty1-sheet.dirty0,GL_RGBA,GL_UNSIGNED_BYTE,sheet.px+(size_t)sheet.dirty0*SHEET_W*4);
+	if(a.bound!=sheet.id){glBindTexture(GL_TEXTURE_2D,a.bound);}
+	sheet.dirty0=SHEET_H;sheet.dirty1=0;
+}
+
 static void flush(void){
 	int n=a.nq-a.first;
 	if(n<=0){return;}
 	if(a.dirty1>a.dirty0){upload();}
+	sheet_upload();
 	size_t off=(size_t)a.first*4*sizeof(struct vtx);
 	glBufferSubData(GL_ARRAY_BUFFER,(GLintptr)off,(GLsizeiptr)(n*4*sizeof(struct vtx)),a.v+a.first*4);
 	glVertexAttribPointer(0,2,GL_SHORT,GL_FALSE,sizeof(struct vtx),(const void *)(off+offsetof(struct vtx,x)));
@@ -300,16 +321,94 @@ static void put(struct glyph *g,float x,float y,const uint8_t c[4]){
 	quad(x+g->left,y-g->top,(float)g->w,(float)g->h,(float)g->x,(float)g->y,(float)(g->x+g->w),(float)(g->y+g->h),c,c,0,1);
 }
 
+static void sheet_reset(void){
+	flush();
+	sheet.n=sheet.ax=sheet.ay=sheet.row=0;sheet.dirty0=SHEET_H;sheet.dirty1=0;
+	if(sheet.px){memset(sheet.px,0,SHEET_W*SHEET_H*4);}
+}
+
+static void sheet_drop(void){
+	if(sheet.id){glDeleteTextures(1,&sheet.id);}
+	free(sheet.px);sheet.px=NULL;sheet.id=0;sheet.n=sheet.ax=sheet.ay=sheet.row=sheet.dirty0=sheet.dirty1=0;
+}
+
+static struct{uint32_t cp;int face;bool yes;}seen[256];
+static bool is_emoji(int face,uint32_t cp){
+	if(cp<=0x2000){return false;}
+	unsigned h=(cp^(unsigned)face*67u)&255u;
+	if(seen[h].cp!=cp || seen[h].face!=face){seen[h].cp=cp;seen[h].face=face;seen[h].yes=fonts_is_emoji(&a.fonts,face,cp);}
+	return seen[h].yes;
+}
+
+static float emoji_adv(uint32_t cp,int px){
+	static struct{int px;float adv;}known[8];static int next;struct emoji e;
+	for(int i=0;i<8;i++){if(known[i].px==px){return known[i].adv;}}
+	if(!fonts_emoji(&a.fonts,cp,px,&e)){return 0;}
+	free(e.rgba);known[next].px=px;known[next].adv=e.adv;next=(next+1)%8;
+	return e.adv;
+}
+
+static struct cell *emoji(uint32_t cp,int px){
+	for(int i=0;i<sheet.n;i++){if(sheet.e[i].cp==cp && sheet.e[i].px==px){return &sheet.e[i];}}
+	struct emoji e;
+	if(!sheet.px && !(sheet.px=calloc(SHEET_W*SHEET_H,4))){return NULL;}
+	if(!sheet.id){
+		flush();
+		glGenTextures(1,&sheet.id);glBindTexture(GL_TEXTURE_2D,sheet.id);a.bound=0;
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+		glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,SHEET_W,SHEET_H,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+		sheet.dirty0=SHEET_H;sheet.dirty1=0;
+	}
+	if(!fonts_emoji(&a.fonts,cp,px,&e)){return NULL;}
+	if(e.w>=SHEET_W || e.h>=SHEET_H){free(e.rgba);return NULL;}
+	if(sheet.ax+e.w+1>SHEET_W){sheet.ax=0;sheet.ay+=sheet.row+1;sheet.row=0;}
+	if(sheet.ay+e.h+1>SHEET_H || sheet.n==EMOJIS){sheet_reset();}
+	struct cell *t=&sheet.e[sheet.n++];
+	*t=(struct cell){cp,px,(short)sheet.ax,(short)sheet.ay,(short)e.w,(short)e.h,(short)e.left,(short)e.top};
+	for(int j=0;j<e.h;j++){memcpy(sheet.px+((size_t)(sheet.ay+j)*SHEET_W+(size_t)sheet.ax)*4,e.rgba+(size_t)j*(size_t)e.w*4,(size_t)e.w*4);}
+	free(e.rgba);
+	if(sheet.ay<sheet.dirty0){sheet.dirty0=sheet.ay;}
+	if(sheet.ay+e.h>sheet.dirty1){sheet.dirty1=sheet.ay+e.h;}
+	sheet.ax+=e.w+1;if(e.h>sheet.row){sheet.row=e.h;}
+	return t;
+}
+
 float text(int face,float x,float y,const char *s,int size,uint32_t c,float al,int align){
-	int ps=(int)lroundf(size*app_scale);float w=0;struct glyph *g;
-	for(const char *p=s;*p;){if((g=glyph(face,ps,utf8(&p)))){w+=g->adv;}}
+	int ps=(int)lroundf(size*app_scale);float w=0;struct glyph *g;bool any=false;
+	for(const char *p=s;*p;){
+		uint32_t cp=utf8(&p);
+		if(cp==VARIATION){continue;}
+		if(is_emoji(face,cp)){w+=emoji_adv(cp,ps);any=true;}
+		else if((g=glyph(face,ps,cp))){w+=g->adv;}
+	}
 	if(al<=0){return w/app_scale;}
 	uint8_t k[4];col(c,al,k);
-	float px=roundf(x*app_scale-(align==1 ? w/2 : align==2 ? w : 0)),py=roundf(y*app_scale);
+	float px=roundf(x*app_scale-(align==1 ? w/2 : align==2 ? w : 0)),py=roundf(y*app_scale),x0=px;
+	if(py+offset_y+ps<cy0 || py+offset_y-2*ps>cy1){return w/app_scale;}
 	for(const char *p=s;*p;){
-		if(!(g=glyph(face,ps,utf8(&p)))){continue;}
+		uint32_t cp=utf8(&p);
+		if(cp==VARIATION){continue;}
+		if(any && is_emoji(face,cp)){px+=emoji_adv(cp,ps);continue;}
+		if(!(g=glyph(face,ps,cp))){continue;}
 		put(g,roundf(px),py,k);
 		px+=g->adv;
+	}
+	if(!any){return w/app_scale;}
+	/* after the letters, not to switch textures back and forth */
+	col(C_WHITE,al,k);px=x0;
+	for(const char *p=s;*p;){
+		uint32_t cp=utf8(&p);struct cell *e;
+		if(cp==VARIATION){continue;}
+		if(!is_emoji(face,cp)){if((g=glyph(face,ps,cp))){px+=g->adv;}continue;}
+		if(px+offset_x<cx1 && px+offset_x+2*ps>cx0 && (e=emoji(cp,ps))){
+			bind(sheet.id,SHEET_W,SHEET_H);
+			int q=a.nq;
+			quad(roundf(px)+e->left,py-e->top,e->w,e->h,e->x,e->y,(float)(e->x+e->w),(float)(e->y+e->h),k,k,0,2);
+			/* the corner mask counts from the texture's corner, so it covers all of the sheet */
+			if(a.nq>q){for(int i=0;i<4;i++){a.v[q*4+i].hw=a.v[q*4+i].hh=q4(SHEET_W+8);}}
+		}
+		px+=emoji_adv(cp,ps);
 	}
 	return w/app_scale;
 }
@@ -388,7 +487,7 @@ void app_fonts(void){a.refont=a.redraw=true;}
 
 static bool frame(void){
 	a.frames++;
-	if(a.refont){a.refont=false;if(fonts_load(&a.fonts)){atlas_reset();}}
+	if(a.refont){a.refont=false;if(fonts_load(&a.fonts)){atlas_reset();memset(seen,0,sizeof(seen));}}
 	uint32_t now=app_ms();
 	float dt=a.last ? fminf((now-a.last)/1000.f,.1f) : 1/60.f;
 	a.moving=app_step(dt);
@@ -407,9 +506,20 @@ static bool frame(void){
 }
 
 /* input */
+static void press(uint32_t code,const char *text){
+	/* the symbols window types with this code */
+	if(code==KEY_ESC && *text){if(modal_shown()){modal_text(text);}else{app_text(text);}}
+	else if(!modal_key(code)){
+		app_key(code);
+		if(*text && !modal_shown()){app_text(text);}
+	}
+	else if(*text){modal_text(text);}
+	a.redraw=true;
+}
+
 static void key(void *data,struct wl_keyboard *k,uint32_t serial,uint32_t time,uint32_t code,uint32_t state){
 	(void)data;(void)k;(void)serial;(void)time;
-	if(state!=WL_KEYBOARD_KEY_STATE_PRESSED){return;}
+	if(state!=WL_KEYBOARD_KEY_STATE_PRESSED){if(code==a.held){a.again=0;}return;}
 	a.edited=app_ms();
 	char value[64];
 	int n=a.keys ? xkb_state_key_get_utf8(a.keys,code+8,value,sizeof(value)) : 0;
@@ -424,17 +534,24 @@ static void key(void *data,struct wl_keyboard *k,uint32_t serial,uint32_t time,u
 			xkb_state_unref(fn);
 		}
 	}
-	bool printable=n>0 && n<(int)sizeof(value) && (unsigned char)value[0]>=32;
-	if(code==KEY_ESC && printable){
-		if(!modal_shown()){app_text(value);}
-		a.redraw=true;return;
-	}
-	if(!modal_key(code)){
-		app_key(code);
-		if(printable && !modal_shown()){app_text(value);}
-	}
-	else if(printable){modal_text(value);}
-	a.redraw=true;
+	value[n>0 && n<(int)sizeof(value) && (unsigned char)value[0]>=32 ? n : 0]=0;
+	a.held=code;snprintf(a.held_text,sizeof(a.held_text),"%s",value);
+	a.again=a.rate>0 ? a.edited+(uint32_t)a.delay : 0;
+	press(code,value);
+}
+
+/* only where text goes in, or a held backspace would leave page after page */
+static bool repeats(void){
+	if(a.held==KEY_UP || a.held==KEY_DOWN){return true;}
+	return a.caret && (a.held_text[0] || a.held==KEY_BACKSPACE || a.held==KEY_DELETE || a.held==KEY_LEFT || a.held==KEY_RIGHT);
+}
+
+static void repeat_held(void){
+	uint32_t now=app_ms();
+	if(!a.again || (int32_t)(a.again-now)>0){return;}
+	if(!a.focused || a.suspended || a.rate<=0 || !repeats()){a.again=0;return;}
+	a.edited=now;a.again=now+1000/(uint32_t)a.rate;
+	press(a.held,a.held_text);
 }
 static void keymap(void *data,struct wl_keyboard *k,uint32_t format,int32_t fd,uint32_t size){
 	(void)data;(void)k;
@@ -453,12 +570,12 @@ static void keymap(void *data,struct wl_keyboard *k,uint32_t format,int32_t fd,u
 }
 /* app may have changed meanwhile */
 static void enter(void *data,struct wl_keyboard *k,uint32_t serial,struct wl_surface *v,struct wl_array *keys){(void)data;(void)k;(void)serial;(void)v;(void)keys;a.focused=true;a.edited=app_ms();a.redraw=true;}
-static void leave(void *data,struct wl_keyboard *k,uint32_t serial,struct wl_surface *v){(void)data;(void)k;(void)serial;(void)v;a.focused=false;a.redraw=true;}
+static void leave(void *data,struct wl_keyboard *k,uint32_t serial,struct wl_surface *v){(void)data;(void)k;(void)serial;(void)v;a.focused=false;a.again=0;a.redraw=true;}
 static void mods(void *data,struct wl_keyboard *k,uint32_t serial,uint32_t d,uint32_t l,uint32_t lk,uint32_t g){
 	(void)data;(void)k;(void)serial;
 	if(a.keys){xkb_state_update_mask(a.keys,d,l,lk,0,0,g);}
 }
-static void repeat(void *data,struct wl_keyboard *k,int32_t rate,int32_t delay){(void)data;(void)k;(void)rate;(void)delay;}
+static void repeat(void *data,struct wl_keyboard *k,int32_t rate,int32_t delay){(void)data;(void)k;a.rate=rate;a.delay=delay;}
 static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=enter,.leave=leave,.key=key,.modifiers=mods,.repeat_info=repeat};
 
 static double touch_x,touch_y;
@@ -502,10 +619,41 @@ void app_awake(bool on){
 	else if(!on && a.awake){zwp_idle_inhibitor_v1_destroy(a.awake);a.awake=NULL;}
 }
 
+static void input_enter(void *data,struct zwp_text_input_v3 *t,struct wl_surface *v){(void)data;(void)t;(void)v;a.inside=true;a.field=NULL;}
+static void input_leave(void *data,struct zwp_text_input_v3 *t,struct wl_surface *v){(void)data;(void)t;(void)v;a.inside=false;a.field=NULL;}
+static void input_preedit(void *data,struct zwp_text_input_v3 *t,const char *s,int32_t from,int32_t to){(void)data;(void)t;(void)s;(void)from;(void)to;}
+static void input_insert(void *data,struct zwp_text_input_v3 *t,const char *s){(void)data;(void)t;snprintf(a.insert,sizeof(a.insert),"%s",s ? s : "");}
+static void input_delete(void *data,struct zwp_text_input_v3 *t,uint32_t before,uint32_t after){(void)data;(void)t;(void)after;a.back=before;}
+static void input_done(void *data,struct zwp_text_input_v3 *t,uint32_t serial){
+	(void)data;(void)t;
+	if(serial==a.commits && a.field && !modal_shown() && (a.back || a.insert[0])){a.edited=app_ms();app_edited(a.back,a.insert);a.redraw=true;}
+	a.back=0;a.insert[0]=0;
+}
+static const struct zwp_text_input_v3_listener input_listener={input_enter,input_leave,input_preedit,input_insert,input_delete,input_done};
+
+static void tell_text(void){
+	const char *s=NULL;unsigned cursor=0;bool lines=false;
+	if(!a.input || !a.inside){return;}
+	if(modal_shown() || !app_edit(&s,&cursor,&lines)){
+		if(a.field){a.field=NULL;zwp_text_input_v3_disable(a.input);zwp_text_input_v3_commit(a.input);a.commits++;}
+		return;
+	}
+	unsigned from=cursor>300 ? cursor-300 : 0,to=cursor;
+	while(from<cursor && (s[from]&0xc0)==0x80){from++;}
+	while(s[to] && to<cursor+60){to++;}
+	while(to>cursor && (s[to]&0xc0)==0x80){to--;}
+	if(a.field==s && a.cursor==cursor-from && strlen(a.typed)==to-from && !memcmp(a.typed,s+from,to-from)){return;}
+	if(a.field!=s){zwp_text_input_v3_enable(a.input);zwp_text_input_v3_set_content_type(a.input,ZWP_TEXT_INPUT_V3_CONTENT_HINT_COMPLETION|(lines ? ZWP_TEXT_INPUT_V3_CONTENT_HINT_MULTILINE : 0),ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL);}
+	a.field=s;a.cursor=cursor-from;memcpy(a.typed,s+from,to-from);a.typed[to-from]=0;
+	zwp_text_input_v3_set_surrounding_text(a.input,a.typed,(int32_t)a.cursor,(int32_t)a.cursor);
+	zwp_text_input_v3_commit(a.input);a.commits++;
+}
+
 static void global(void *data,struct wl_registry *r,uint32_t id,const char *iface,uint32_t version){
 	(void)data;
 	if(!strcmp(iface,"wl_compositor")){a.compositor=wl_registry_bind(r,id,&wl_compositor_interface,4);}
 	else if(!strcmp(iface,"zwp_idle_inhibit_manager_v1")){a.idle=wl_registry_bind(r,id,&zwp_idle_inhibit_manager_v1_interface,1);}
+	else if(!strcmp(iface,"zwp_text_input_manager_v3")){a.words=wl_registry_bind(r,id,&zwp_text_input_manager_v3_interface,1);}
 	else if(!strcmp(iface,"xdg_wm_base")){a.wm=wl_registry_bind(r,id,&xdg_wm_base_interface,version<6 ? version : 6);}
 	else if(!strcmp(iface,"wl_seat") && !a.seat){a.seat=wl_registry_bind(r,id,&wl_seat_interface,version<5 ? version : 5);wl_seat_add_listener(a.seat,&seat_listener,NULL);}
 }
@@ -517,6 +665,8 @@ static void ping(void *data,struct xdg_wm_base *wm,uint32_t serial){(void)data;x
 static const struct xdg_wm_base_listener wm_listener={ping};
 static void xdg_configure(void *data,struct xdg_surface *x,uint32_t serial){(void)data;xdg_surface_ack_configure(x,serial);a.configured=true;a.redraw=true;}
 static const struct xdg_surface_listener xdg_listener={xdg_configure};
+/* the part of the window nothing covers, comes before the size */
+static void top_bounds(void *data,struct xdg_toplevel *t,int32_t w,int32_t h){(void)data;(void)t;(void)w;a.bounds=h;}
 static void top_configure(void *data,struct xdg_toplevel *t,int32_t w,int32_t h,struct wl_array *states){
 	(void)data;(void)t;
 	/* the shell takes ACTIVATED away while its own UI (shade, menus, lock, calls) is over the window */
@@ -525,10 +675,10 @@ static void top_configure(void *data,struct xdg_toplevel *t,int32_t w,int32_t h,
 	wl_array_for_each(st,states){if(*st==XDG_TOPLEVEL_STATE_ACTIVATED){on=true;}else if(*st==XDG_TOPLEVEL_STATE_SUSPENDED){a.suspended=true;}}
 	if(on!=a.activated){a.activated=on;a.redraw=true;a.refont|=on;}
 	if(w>0 && h>0 && (w!=a.pw || h!=a.ph)){a.pw=w;a.ph=h;a.resized=a.win!=NULL;}
-	app_w=(int)lroundf(a.pw/app_scale);app_h=(int)lroundf(a.ph/app_scale);
+	app_w=(int)lroundf(a.pw/app_scale);app_h=(int)lroundf((a.bounds>0 && a.bounds<a.ph ? a.bounds : a.ph)/app_scale);
 }
 
-static void top_bounds(void *data,struct xdg_toplevel *t,int32_t w,int32_t h){(void)data;(void)t;(void)w;(void)h;}
+
 static void top_capabilities(void *data,struct xdg_toplevel *t,struct wl_array *c){(void)data;(void)t;(void)c;}
 static void top_close(void *data,struct xdg_toplevel *t){(void)data;(void)t;a.quit=true;}
 static const struct xdg_toplevel_listener top_listener={.configure=top_configure,.close=top_close,.configure_bounds=top_bounds,.wm_capabilities=top_capabilities};
@@ -550,6 +700,7 @@ static bool egl_init(const char *id){
 static void egl_finish(void){
 	if(a.es!=EGL_NO_SURFACE && a.ctx!=EGL_NO_CONTEXT){
 		while(a.ntex){app_forget(a.tex[0].px);}
+		sheet_drop();
 		glDeleteTextures(1,&a.atlas);glDeleteBuffers(1,&a.vbo);glDeleteBuffers(1,&a.ebo);
 		glDeleteProgram(a.program);glDeleteProgram(a.flat);
 	}
@@ -584,6 +735,7 @@ int app_run(const char *title,const char *id){
 	if(!a.compositor || !a.wm){fprintf(stderr,"%s: compositor lacks xdg-shell\n",id);return 1;}
 	fonts_load(&a.fonts);
 	xdg_wm_base_add_listener(a.wm,&wm_listener,NULL);
+	if(a.words && a.seat){a.input=zwp_text_input_manager_v3_get_text_input(a.words,a.seat);zwp_text_input_v3_add_listener(a.input,&input_listener,NULL);}
 	a.surface=wl_compositor_create_surface(a.compositor);
 	struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(a.wm,a.surface);
 	xdg_surface_add_listener(xdg,&xdg_listener,NULL);
@@ -596,6 +748,8 @@ int app_run(const char *title,const char *id){
 	int ret=a.configured && egl_init(id) ? 0 : 1;
 	/* the swap waits for the compositor's frame callback, that paces the animation */
 	while(!ret && !a.quit && !stopping){
+		repeat_held();
+		tell_text();
 		if(a.suspended && a.win){egl_finish();wl_display_flush(a.display);}
 		if((a.redraw || a.moving) && !a.suspended){
 			pump();
@@ -612,6 +766,7 @@ int app_run(const char *title,const char *id){
 			if(now-a.stepped>1000){a.stepped=now;}
 			int delay=blink ? 500-(int)((now-a.edited)%500) : 1000-(int)(now-a.stepped);
 			if(a.wake){int w=(int)(a.wake-now);delay=w<=0 ? 0 : w<delay ? w : delay;}
+			if(a.again){int w=(int)(a.again-now);delay=w<=0 ? 0 : w<delay ? w : delay;}
 			int ready=poll(pending,2,delay);
 			if(ready>0 && pending[0].revents){if(wl_display_read_events(a.display)<0 || wl_display_dispatch_pending(a.display)<0){break;}}
 			else{wl_display_cancel_read(a.display);}

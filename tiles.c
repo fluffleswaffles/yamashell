@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/resource.h>
 #include <linux/input.h>
 #include "ui.h"
 #include "haptics.h"
@@ -16,7 +19,7 @@
 
 /* TRANSLATORS: the shade's shortcut tile labels: about 8 characters fit */
 struct toggle toggles[NTOGGLES]={
-	{N_("WLAN"),0xe648,false,true},{N_("Bluetooth"),0xe1a9,false,true},{N_("Silent"),0xe04f,false,false},{N_("Torch"),0xe3e7,false,false},
+	{N_("WLAN"),0xe63e,false,true},{N_("Bluetooth"),0xe1a7,false,true},{N_("Silent"),0xe04f,false,false},{N_("Torch"),0xe3e7,false,false},
 	{N_("Mobile data"),0xe1b9,false,false},{N_("Vibration"),0xe62d,false,false},{N_("Always-on"),0xe8b5,false,false},
 	{N_("Lock"),0xe897,false,false},{N_("Camera"),0xe412,false,false},{N_("Settings"),0xe8b8,false,false},
 };
@@ -38,6 +41,16 @@ static void save(struct ui *u){
 	config_set("shade_tiles",buf);
 }
 
+static bool setting_on(const char *key,bool def){char v[8];return config_get(key,v,sizeof(v)) ? atoi(v)!=0 : def;}
+
+static void radio_run(const char *cmd,bool on){
+	if(fork()==0){
+		setpriority(PRIO_PROCESS,0,0);
+		sigset_t none;sigemptyset(&none);sigprocmask(SIG_SETMASK,&none,NULL);
+		setsid();execl(cmd,cmd,on ? "on" : "off",(char *)NULL);_exit(127);
+	}
+}
+
 void tiles_init(struct ui *u){
 	struct tiles *t=u->tiles=calloc(1,sizeof(*t));
 	if(!t){abort();}
@@ -51,14 +64,20 @@ void tiles_init(struct ui *u){
 			p=*end==',' ? end+1 : end;
 		}
 	}
+	toggles[T_WLAN].na=access("/usr/bin/wlan",X_OK)!=0;
+	toggles[T_BT].na=access("/usr/bin/bt",X_OK)!=0;
+	if(toggles[T_WLAN].na){toggles[T_WLAN].icon=0xe648;}
+	if(toggles[T_BT].na){toggles[T_BT].icon=0xe1a9;}
+	if(!toggles[T_WLAN].na && setting_on("wlan",false)){radio_run("/usr/bin/wlan",true);}
+	if(!toggles[T_BT].na && setting_on("bluetooth",false)){radio_run("/usr/bin/bt",true);}
 	if(!t->n){for(size_t i=0;i<sizeof(defaults)/sizeof(*defaults);i++){t->on[t->n++]=defaults[i];}}
 }
 
 void tiles_finish(struct ui *u){free(u->tiles);u->tiles=NULL;}
 
-static bool setting_on(const char *key,bool def){char v[8];return config_get(key,v,sizeof(v)) ? atoi(v)!=0 : def;}
-
-static void sync(void){
+static void sync_state(void){
+	toggles[T_WLAN].on=!toggles[T_WLAN].na && setting_on("wlan",false);
+	toggles[T_BT].on=!toggles[T_BT].na && setting_on("bluetooth",false);
 	toggles[T_DATA].on=setting_on("mobile_data",false);
 	toggles[T_VIBRA].on=setting_on("vibra",true);
 	toggles[T_AOD].on=config_aod();
@@ -74,7 +93,7 @@ static float done_w(void){return ry_button_width(0,_("Done"),DONE_H,88);}
 void tiles_build(struct ui *u,struct layer *l){
 	struct tiles *t=u->tiles;int per=tiles_per_page();
 	float gw=(ui_w-24)/(float)per,tw=gw-12<88 ? gw-12 : 88,y=STATUS+14;
-	sync();
+	sync_state();
 	for(int k=0;k<=t->n;k++){
 		float x=(k/per)*ui_w+12+gw*(k%per)+(gw-tw)/2;
 		if(k==t->n){
@@ -97,7 +116,10 @@ static void launch_id(struct server *s,const char *id,const char *arg){
 
 bool tiles_activate(struct server *s,int id){
 	struct ui *u=s->ui;
-	if(id==T_DATA){config_set("mobile_data",toggles[T_DATA].on ? "0" : "1");}
+	if(id<=T_BT && toggles[id].na){return false;}
+	if(id==T_WLAN){config_set("wlan",toggles[T_WLAN].on ? "0" : "1");radio_run("/usr/bin/wlan",!toggles[T_WLAN].on);}
+	else if(id==T_BT){config_set("bluetooth",toggles[T_BT].on ? "0" : "1");radio_run("/usr/bin/bt",!toggles[T_BT].on);}
+	else if(id==T_DATA){config_set("mobile_data",toggles[T_DATA].on ? "0" : "1");}
 	else if(id==T_VIBRA){config_set("vibra",toggles[T_VIBRA].on ? "0" : "1");}
 	else if(id==T_AOD && !toggles[T_AOD].on){spring_to(&u->shade,0);launch_id(s,"yamashell-settings","aod");return true;}
 	else if(id==T_AOD){config_set("aod","0");}

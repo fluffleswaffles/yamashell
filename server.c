@@ -98,6 +98,7 @@ static void configure(struct surface *v){
 	if(v->suspended){states[n++]=XDG_TOPLEVEL_STATE_SUSPENDED;}
 	struct wl_array a={n*sizeof(*states),sizeof(states),states};
 	v->configure_serial=wl_display_next_serial(v->server->display);
+	if(wl_resource_get_version(v->role)>=XDG_TOPLEVEL_CONFIGURE_BOUNDS_SINCE_VERSION){xdg_toplevel_send_configure_bounds(v->role,screen_w,screen_h-v->server->inset-v->bottom);}
 	xdg_toplevel_send_configure(v->role, screen_w,screen_h-v->server->inset,&a);
 	xdg_surface_send_configure(v->xdg,v->configure_serial);
 }
@@ -124,6 +125,15 @@ void surface_inset(struct server *s, int inset){
 	wl_list_for_each(v,&s->surfaces,link){
 		if(!v->xdg || !v->role || v->parent || !v->configured){continue;}
 		v->y=inset;configure(v);
+	}
+}
+
+void surface_bottom(struct server *s, int rows){
+	struct surface *v,*root=surface_root(s->focus);
+	wl_list_for_each(v,&s->surfaces,link){
+		int bottom=v==root ? rows : 0;
+		if(v->bottom==bottom || !v->xdg || !v->role || v->parent || !v->configured){continue;}
+		v->bottom=bottom;configure(v);
 	}
 }
 
