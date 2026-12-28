@@ -197,9 +197,8 @@ Every issue below was either already encountered in testing or is a known struct
 - **Phases 1 and 2 are done**, in a different shape than first planned: an immediate-mode widget layer (`apps/common/widgets.{h,c}`, `ry_` prefix) shared by the shell and the apps, and on top of it a retained layer (`apps/common/ryui.{h,c}`, plus `picker.c`). Settings, Clock, Phone, Messages and Camera are built entirely on ryui. Visual regressions are checked with `work/tools/ysh-regress.sh` at `640x480` and `360x640`, and on the Nokia E6.
 - **`contacts`** was not ported. It had been out of the build since 2026-11-02, and Phone already edits contacts. Its one unique feature, vCard import, moved into Phone's Contacts tab on top of the new reusable file picker (`ryui_pick_file`). The old `apps/contacts/contacts.c` can be deleted.
 - **Camera** stayed out of the widget set as planned. Its viewfinder is a ryui canvas, and its controls are a ryui toolbar with spare tools behind a "more" button.
-- **Phase 4 draft 1:** [libryui.h](libryui.h) and [libryui.md](libryui.md), with the differences from today's `ryui.h` and the questions for JM.
+- **Phase 4 draft 3:** [libryui.h](libryui.h) with the questions for JM
 
 Next:
-1. Review draft 1 with **JigokuMaster** and settle the open questions in libryui.md.
-2. Phase 3: extend `lvui` against the agreed header.
-3. Close the gaps between `ryui.h` and `libryui.h` listed in libryui.md, then build `libryui.so.1` from yamashell's side.
+1. Review draft 3 with JigokuMaster
+2. Phase 3: extend `lvui` against the agreed header

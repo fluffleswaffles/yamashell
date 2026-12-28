@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "yamashell.h"
 #include "xdg-decoration-server.h"
+#include "idle-inhibit-server.h"
 
 static void destroy(struct wl_client *c, struct wl_resource *r){(void)c; wl_resource_destroy(r);}
 static void noop(struct wl_client *c, struct wl_resource *r){(void)c;(void)r;}
@@ -175,7 +176,21 @@ static void bind_deco(struct wl_client *c,void *data,uint32_t ver,uint32_t id){
 	struct wl_resource *r=wl_resource_create(c,&zxdg_decoration_manager_v1_interface,ver,id);wl_resource_set_implementation(r,&deco_manager_impl,data,NULL);
 }
 
+static void inhibitor_gone(struct wl_resource *r){power_inhibit(wl_resource_get_user_data(r),false);}
+static const struct zwp_idle_inhibitor_v1_interface inhibitor_impl={.destroy=destroy};
+static void inhibit(struct wl_client *c,struct wl_resource *r,uint32_t id,struct wl_resource *surface){
+	(void)surface;struct server *s=wl_resource_get_user_data(r);
+	struct wl_resource *i=wl_resource_create(c,&zwp_idle_inhibitor_v1_interface,wl_resource_get_version(r),id);
+	if(!i){wl_client_post_no_memory(c);return;}
+	wl_resource_set_implementation(i,&inhibitor_impl,s,inhibitor_gone);power_inhibit(s,true);
+}
+static const struct zwp_idle_inhibit_manager_v1_interface inhibit_impl={.destroy=destroy,.create_inhibitor=inhibit};
+static void bind_inhibit(struct wl_client *c,void *data,uint32_t ver,uint32_t id){
+	struct wl_resource *r=wl_resource_create(c,&zwp_idle_inhibit_manager_v1_interface,ver,id);wl_resource_set_implementation(r,&inhibit_impl,data,NULL);
+}
+
 void shell_init(struct server *s){
+	wl_global_create(s->display,&zwp_idle_inhibit_manager_v1_interface,1,s,bind_inhibit);
 	wl_global_create(s->display,&xdg_wm_base_interface,6,s,bind_shell);
 	wl_global_create(s->display,&wl_subcompositor_interface,1,s,bind_sub);
 	wl_global_create(s->display,&zxdg_decoration_manager_v1_interface,1,s,bind_deco);

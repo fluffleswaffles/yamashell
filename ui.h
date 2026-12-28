@@ -56,6 +56,7 @@ struct nicon{char name[160];bool ok;uint32_t used;};
 struct desk;
 struct ui{
 	GLuint program,atlas,wall,frost;
+	uint16_t *wall_px;unsigned char *frost_px; /* to upload again after the VC was off */
 	GLint off,px,sc;
 	struct fonts fonts;
 	unsigned char *pixels;
@@ -155,6 +156,7 @@ void fit_text(struct ui *u,int face,const char *s,int size,float max,char *out,s
 void icon(struct ui *u,struct layer *l,float cx,float cy,uint32_t cp,int size,struct col c);
 void item(struct ui *u,int layer,int act,int arg,float x,float y,float w,float h);
 void wallpaper(struct ui *u);
+void wallpaper_upload(struct ui *u);
 void layer_boxes(struct layer *l);
 void draw_layer(struct ui *u,int l,float x,float y);
 void draw_dynamic(struct ui *u,struct layer *l);

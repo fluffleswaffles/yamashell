@@ -378,6 +378,26 @@ void ry_thumb(float x,float y,float w,float h,const unsigned char *rgb,int pw,in
 	}
 }
 
+/* a square of a full grid */
+void ry_square(float x,float y,float w,float h,const unsigned char *rgb,int pw,int ph,float fade,bool failed,uint32_t cp,const char *label,float press,bool focused){
+	if(!rgb || fade<1){ry_fill(x,y,w,h,0,C_TILE,C_TILE2,1);ry_icon(x+w/2,y+h/2,0xe3f4,32,C_WHITE,failed ? .5f : .2f);}
+	if(rgb){ry_picture(x,y,pw,ph,rgb,0,clampf(fade,0,1));}
+	if(label || cp){
+		float in=x+8;
+		ry_veil(x,y+h-32,w,32,0,0,.7f);
+		if(cp){ry_icon(x+15,y+h-13,cp,18,C_WHITE,1);in=x+27;}
+		if(label){ry_label(RY_T_CAPTION,in,y+h-8,label,0,1);}
+	}
+	if(press>0){ry_fill(x,y,w,h,0,0,0,.35f*press);}
+	if(focused){
+		for(int i=0;i<2;i++){
+			float in=i ? 0 : 4,t=i ? 4 : 2;uint32_t c=i ? C_WHITE : 0x1c1c1c;
+			ry_fill(x+in,y+in,w-2*in,t,0,c,c,1);ry_fill(x+in,y+h-in-t,w-2*in,t,0,c,c,1);
+			ry_fill(x+in,y+in+t,t,h-2*(in+t),0,c,c,1);ry_fill(x+w-in-t,y+in+t,t,h-2*(in+t),0,c,c,1);
+		}
+	}
+}
+
 void ry_panel(float x,float y,float w,float h,uint32_t cp,const char *title,const char *value,uint32_t tint){
 	uint32_t ink=C_WHITE;
 	if(tint){

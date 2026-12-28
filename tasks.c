@@ -144,6 +144,11 @@ void draw_tasks(struct server *s){
 			if(u->keys && i==u->task_focus){ry_fill(x-5,y-5,w+10,h+10,14,C_ACCENT,C_ACCENT2,.9f*a);}
 			ry_fill(x-1,y-1,w+2,h+2,10,C_WHITE,C_WHITE,.25f*a);
 			ry_label_tint(RY_T_TAB,x+w/2,y-12,w,task_name(u,list[i]),1,C_WHITE,.9f*a);
+			if(!list[i]->texture && !list[i]->shot.texture){
+				ry_fill(x,y,w,h,10,0x202428,0x14171a,a);
+				for(int k=0;k<u->napps;k++){if(u->apps[k].pid==window_pid(list[i])){app_icon(u,l,x+(w-ICON)/2,y+(h-ICON)/2,k);break;}}
+				ry_target(u,l);
+			}
 		}
 		ui_atlas_upload(u);draw_dynamic(u,l);l->n=0;
 		end(s);

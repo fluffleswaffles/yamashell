@@ -16,17 +16,14 @@
 #include <unistd.h>
 #include <libgen.h>
 #include <math.h>
-#include "app.h"
 #include "level.h"
 #include "config.h"
 #include "font.h"
-#include "haptics.h"
 #include "image.h"
 #include "apps.h"
 #include "sysinfo.h"
 #include "devmenu.h"
-#include "i18n.h"
-#include "ryui.h"
+#include "libryui.h"
 
 #define INFOS 24
 #define ARG(i) ((void *)(intptr_t)(i))
@@ -89,7 +86,7 @@ static char model[128],release[128];
 static bool setting_on(const char *key,bool def){char v[8];return config_get(key,v,sizeof(v)) ? atoi(v)!=0 : def;}
 static bool setting_is(const char *key,const char *def,const char *value){char v[32];if(!config_get(key,v,sizeof(v))){snprintf(v,sizeof(v),"%s",def);}return !strcmp(v,value);}
 /* felt either way: off before the switch takes it away, on after it allows it */
-static bool flip(const char *key,bool v){if(v){haptics_play(HAPTIC_OFF);}config_set(key,v ? "0" : "1");haptics_reload();if(!v){haptics_play(HAPTIC_ON);}return !v;}
+static bool flip(const char *key,bool v){if(v){ryui_feel(RYUI_FEEL_OFF);}config_set(key,v ? "0" : "1");ryui_settings_changed();if(!v){ryui_feel(RYUI_FEEL_ON);}return !v;}
 
 static void push(const char *title,ryui_fn build,void *data){ryui_node *p=ryui_page(title,false);ryui_page_build(p,build,data);ryui_push(p);}
 
@@ -97,8 +94,9 @@ static void push(const char *title,ryui_fn build,void *data){ryui_node *p=ryui_p
 static void set_level(ryui_node *n,void *data){
 	int k=INT(data),was=level_get(k);level_set(k,ryui_value(n));int now=level_get(k);
 	ryui_level_set(n,now);
-	if(k==LEVEL_VIBRA){if(now/10!=was/10 || (now!=was && (now==0 || now==100))){haptics_reload();haptics_play(HAPTIC_CLICK);}return;}
-	if(now!=was){haptics_play(now<=0 || now>=100 ? HAPTIC_CLICK : was/10!=now/10 ? HAPTIC_TICK : -1);}
+	if(k==LEVEL_VIBRA){if(now/10!=was/10 || (now!=was && (now==0 || now==100))){ryui_settings_changed();ryui_feel(RYUI_FEEL_CLICK);}return;}
+	if(now!=was && (now<=0 || now>=100)){ryui_feel(RYUI_FEEL_CLICK);}
+	else if(now/10!=was/10){ryui_feel(RYUI_FEEL_TICK);}
 }
 static void level(ryui_node *p,int k,uint32_t cp){ryui_on(ryui_level(p,cp,_(level_titles[k]),level_get(k)),set_level,ARG(k));}
 
@@ -125,14 +123,14 @@ static void value_text(int k,int v,char *buf,size_t n){
 	for(int i=0;i<NSCALES;i++){if(scales[i]==v){snprintf(buf,n,_("%1$s, %2$d %%"),_(sizes[i]),v);}}
 }
 
-static void load_apps(void){for(int k=0;k<napps;k++){app_forget(apps[k].icon);}apps_free(apps,napps);napps=apps_load(&apps,ryui_picture_px(RYUI_MEDIUM));}
+static void load_apps(void){for(int k=0;k<napps;k++){ryui_forget(apps[k].icon);}apps_free(apps,napps);napps=apps_load(&apps,ryui_picture_px(RYUI_MEDIUM));}
 
 static ryui_node *app_row(ryui_node *p,int i){ryui_node *n=ryui_row(p,apps[i].name,NULL);ryui_icon(n,RYUI_I_APPS);ryui_bitmap(n,apps[i].icon);return n;}
 
 static int picking;
 static void pick_time(ryui_node *n,void *data){
 	(void)n;int v=pickers[picking].times[INT(data)];char s[16];snprintf(s,sizeof(s),"%d",v);
-	if(picking==P_SIZE && picker_time(P_SIZE)!=v){reopen=true;app_quit();}
+	if(picking==P_SIZE && picker_time(P_SIZE)!=v){reopen=true;ryui_quit();}
 	config_set(pickers[picking].conf,s);ryui_back();
 }
 static void pick_app(ryui_node *n,void *data){(void)n;int i=INT(data);config_set(pickers[picking].conf,i>=0 ? apps[i].exec : "");ryui_back();}
@@ -161,7 +159,8 @@ static void picker_row(ryui_node *p,int k){
 }
 
 /* style: wallpapers and the accent */
-static int wall_cols(void){return app_w>app_h ? 4 : 3;}
+static struct ryui_caps caps(void){struct ryui_caps c={.size=sizeof(c)};ryui_caps(&c);return c;}
+static int wall_cols(void){return caps().portrait ? 3 : 4;}
 static int cmp(const void *a,const void *b){return strcmp(a,b);}
 
 static bool add_wall(const char *dir,const char *name){
@@ -176,7 +175,7 @@ static bool add_wall(const char *dir,const char *name){
 	return true;
 }
 
-static void free_walls(void){for(int i=0;i<nwalls;i++){app_forget(walls[i].thumb);free(walls[i].thumb);}nwalls=0;}
+static void free_walls(void){for(int i=0;i<nwalls;i++){ryui_forget(walls[i].thumb);free(walls[i].thumb);}nwalls=0;}
 
 static void load_walls(void){
 	char dir[300],cur[600]="";DIR *d;struct dirent *e;
@@ -230,7 +229,7 @@ static void open_walls(ryui_node *n,void *data){
 	ryui_push(p);
 }
 
-static void pick_accent(ryui_node *n,void *data){(void)n;config_set("accent",accents[INT(data)].key);theme_load();haptics_play(HAPTIC_CLICK);}
+static void pick_accent(ryui_node *n,void *data){(void)n;config_set("accent",accents[INT(data)].key);ryui_settings_changed();ryui_feel(RYUI_FEEL_CLICK);}
 
 static void build_accent(ryui_node *p,void *data){
 	(void)data;int cur=theme_accent_index();
@@ -258,7 +257,7 @@ static void pick_font(ryui_node *n,void *data){
 	static const char *const light[]={"Light","ExtraLight","Extra Light","Thin",NULL};
 	(void)n;int i=INT(data),r=i<0 ? -1 : font_regular(i);
 	config_set("font",r<0 ? "" : fonts[r].path);config_set("font_light",r<0 ? "" : fonts[font_face(i,light,r)].path);
-	app_fonts();haptics_play(HAPTIC_CLICK);
+	ryui_settings_changed();ryui_feel(RYUI_FEEL_CLICK);
 }
 
 static void build_fonts(ryui_node *p,void *data){
@@ -284,10 +283,10 @@ static void open_fonts(ryui_node *n,void *data){
 /* language: keyboards, their switch and the system language */
 static void pick_kbd(ryui_node *n,void *data){(void)n;config_set("keyboard",kbds[INT(data)].conf);}
 static void pick_switch(ryui_node *n,void *data){(void)n;config_set("layout_switch",switches[INT(data)].conf);}
-static void pick_lang(ryui_node *n,void *data){(void)n;config_set("language",langs[INT(data)].conf);i18n_load();haptics_play(HAPTIC_CLICK);ryui_refresh();}
+static void pick_lang(ryui_node *n,void *data){(void)n;config_set("language",langs[INT(data)].conf);ryui_settings_changed();ryui_feel(RYUI_FEEL_CLICK);}
 static void toggle_sticky(ryui_node *n,void *data){
 	(void)n;(void)data;bool on=!setting_is("sticky_keys","on","on");
-	config_set("sticky_keys",on ? "on" : "off");haptics_play(on ? HAPTIC_ON : HAPTIC_OFF);
+	config_set("sticky_keys",on ? "on" : "off");ryui_feel(on ? RYUI_FEEL_ON : RYUI_FEEL_OFF);
 }
 
 static int conf_pick(const char *key,int n,const char *(*conf)(int)){
@@ -343,21 +342,21 @@ static void lk_ask(int step){
 	bool pin=(step==LK_CURRENT ? config_lock_kind() : lk_kind)==LOCK_PIN;
 	const char *buttons[]={_(lk_buttons[0]),_(lk_buttons[1])};
 	lk_step=step;
-	if(step==LK_CURRENT){modal_entry(pin ? _("Current PIN") : _("Current password"),_("Enter it to change the screen lock."),buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
-	else if(step==LK_NEW){modal_entry(pin ? _("New PIN") : _("New password"),pin ? _("4 or 5 digits.") : _("At least 4 characters."),buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
-	else{modal_entry(pin ? _("Repeat the PIN") : _("Repeat the password"),_("Once more, to be sure."),buttons,2,pin,pin ? PIN_MAX : 63,lk_done);}
+	if(step==LK_CURRENT){ryui_ask(pin ? _("Current PIN") : _("Current password"),_("Enter it to change the screen lock."),buttons,2,pin ? RYUI_PIN : RYUI_PASSWORD,pin ? PIN_MAX : 63,lk_done);}
+	else if(step==LK_NEW){ryui_ask(pin ? _("New PIN") : _("New password"),pin ? _("4 or 5 digits.") : _("At least 4 characters."),buttons,2,pin ? RYUI_PIN : RYUI_PASSWORD,pin ? PIN_MAX : 63,lk_done);}
+	else{ryui_ask(pin ? _("Repeat the PIN") : _("Repeat the password"),_("Once more, to be sure."),buttons,2,pin ? RYUI_PIN : RYUI_PASSWORD,pin ? PIN_MAX : 63,lk_done);}
 }
 
 static void lk_chosen(int b){
 	if(b<0){return;}
-	if(b==LOCK_NONE){config_lock_set(LOCK_NONE,NULL);haptics_play(HAPTIC_OFF);return;}
+	if(b==LOCK_NONE){config_lock_set(LOCK_NONE,NULL);ryui_feel(RYUI_FEEL_OFF);return;}
 	lk_kind=b;lk_ask(LK_NEW);
 }
 
 static void lk_choose(void){
 	/* TRANSLATORS: the screen lock choices: no lock, a PIN, a password */
 	const char *buttons[]={_("None"),_("PIN"),_("Password")};
-	modal(_("Screen lock"),_("How the phone unlocks after the lock screen"),buttons,3,lk_chosen);
+	ryui_alert(_("Screen lock"),_("How the phone unlocks after the lock screen"),buttons,3,lk_chosen);
 }
 
 static bool lk_done(int b,const char *entry){
@@ -365,20 +364,20 @@ static bool lk_done(int b,const char *entry){
 	bool pin=(lk_step==LK_CURRENT ? config_lock_kind() : lk_kind)==LOCK_PIN;
 	size_t n=strlen(entry);
 	if(lk_step==LK_CURRENT){
-		if(!config_lock_check(entry)){modal_error(pin ? _("Wrong PIN") : _("Wrong password"));return true;}
+		if(!config_lock_check(entry)){ryui_ask_error(pin ? _("Wrong PIN") : _("Wrong password"));return true;}
 		lk_choose();
 		return true;
 	}
 	if(lk_step==LK_NEW){
-		if(pin && (n<PIN_MIN || n>PIN_MAX)){modal_error(_("Use 4 or 5 digits"));return true;}
-		if(!pin && n<4){modal_error(_("Use at least 4 characters"));return true;}
+		if(pin && (n<PIN_MIN || n>PIN_MAX)){ryui_ask_error(_("Use 4 or 5 digits"));return true;}
+		if(!pin && n<4){ryui_ask_error(_("Use at least 4 characters"));return true;}
 		snprintf(lk_first,sizeof(lk_first),"%s",entry);lk_ask(LK_CONFIRM);
 		return true;
 	}
-	if(strcmp(entry,lk_first)){memset(lk_first,0,sizeof(lk_first));lk_ask(LK_NEW);modal_error(_("They don't match, start again"));return true;}
+	if(strcmp(entry,lk_first)){memset(lk_first,0,sizeof(lk_first));lk_ask(LK_NEW);ryui_ask_error(_("They don't match, start again"));return true;}
 	memset(lk_first,0,sizeof(lk_first));
-	if(!config_lock_set(lk_kind,entry)){modal_error(_("Could not save it"));return true;}
-	haptics_play(HAPTIC_CONFIRM);
+	if(!config_lock_set(lk_kind,entry)){ryui_ask_error(_("Could not save it"));return true;}
+	ryui_feel(RYUI_FEEL_CONFIRM);
 	return false;
 }
 
@@ -390,13 +389,13 @@ static void lk_start(ryui_node *n,void *data){
 
 static const char *lk_value(void){int k=config_lock_kind();return k==LOCK_PIN ? _("PIN") : k==LOCK_PASSWORD ? _("Password") : _("None, swipe to unlock");}
 
-static void aod_answer(int b){if(b==1){config_set("aod","1");haptics_play(HAPTIC_ON);}}
+static void aod_answer(int b){if(b==1){config_set("aod","1");ryui_feel(RYUI_FEEL_ON);}}
 
 static void aod_toggle(ryui_node *n,void *data){
 	(void)n;(void)data;
 	const char *buttons[]={_("Cancel"),_("Turn on")};
-	if(config_aod()){config_set("aod","0");haptics_play(HAPTIC_OFF);}
-	else if(is_e6){modal(_("Always-on display"),_("The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off."),buttons,2,aod_answer);}
+	if(config_aod()){config_set("aod","0");ryui_feel(RYUI_FEEL_OFF);}
+	else if(is_e6){ryui_alert(_("Always-on display"),_("The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off."),buttons,2,aod_answer);}
 	else{aod_answer(1);}
 }
 
@@ -439,12 +438,12 @@ static void build_detail(ryui_node *p,void *data){
 	ryui_node *c=ryui_row(p,_("Command"),a->exec);ryui_icon(c,RYUI_I_CODE);ryui_wrap(c);
 }
 
-static void detail_closed(ryui_node *p,void *data){(void)p;(void)data;app_forget(detail_icon);free(detail_icon);detail_icon=NULL;detail=-1;}
+static void detail_closed(ryui_node *p,void *data){(void)p;(void)data;ryui_forget(detail_icon);free(detail_icon);detail_icon=NULL;detail=-1;}
 
 static void open_detail(ryui_node *n,void *data){
 	(void)n;long long size;
 	detail=INT(data);
-	app_forget(detail_icon);free(detail_icon);detail_icon=icon_load(apps[detail].icon_name,ryui_picture_px(RYUI_SMALL));
+	ryui_forget(detail_icon);free(detail_icon);detail_icon=icon_load(apps[detail].icon_name,ryui_picture_px(RYUI_SMALL));
 	if((size=sysinfo_app_size(apps[detail].exec,detail_pkg,sizeof(detail_pkg)))<0){snprintf(detail_size,sizeof(detail_size),_("Unknown"));}
 	else{sysinfo_size(size,detail_size,sizeof(detail_size));}
 	ryui_node *p=ryui_page(_("App info"),false);
@@ -452,7 +451,7 @@ static void open_detail(ryui_node *n,void *data){
 	ryui_push(p);
 }
 
-static void build_dev(ryui_node *p,void *data){(void)data;ryui_canvas(p,-dev_height(app_w),dev_draw);}
+static void build_dev(ryui_node *p,void *data){(void)data;ryui_canvas(p,-dev_height(caps().width),dev_draw);}
 static void dev_closed(ryui_node *p,void *data){(void)p;(void)data;dev_close();}
 static void open_dev(ryui_node *n,void *data){
 	(void)n;(void)data;dev_open();
@@ -580,16 +579,23 @@ static void build_root(ryui_node *p,void *data){
 	for(int i=0;i<NSECTIONS;i++){ryui_node *r=ryui_row(p,_(sections[i].title),_(sections[i].sub));ryui_icon(r,sections[i].icon);ryui_on(r,open_section,ARG(i));}
 }
 
+/* the page named on the command line, over the list */
+static void open_first(void *data){
+	const char *name=data;
+	for(int i=0;i<NSECTIONS;i++){
+		if(!strcmp(name,"display") && sections[i].kind==K_DISPLAY){open_section(NULL,ARG(i));}
+		if(!strcmp(name,"aod") && sections[i].kind==K_LOCK){open_section(NULL,ARG(i));if(!config_aod()){aod_toggle(NULL,NULL);}}
+	}
+}
+
 int main(int argc,char **argv){
 	signal(SIGCHLD,SIG_IGN); /* launched apps are never waited for */
+	ryui_translations("yamashell",NULL);
 	is_e6=!strcmp(config_device(),"e6");
 	ryui_node *root=ryui_page(_("Settings"),true);
-	ryui_page_build(root,build_root,NULL);ryui_push(root);
-	for(int i=0;argc==2 && i<NSECTIONS;i++){
-		if(!strcmp(argv[1],"display") && sections[i].kind==K_DISPLAY){open_section(NULL,ARG(i));}
-		if(!strcmp(argv[1],"aod") && sections[i].kind==K_LOCK){open_section(NULL,ARG(i));if(!config_aod()){aod_toggle(NULL,NULL);}}
-	}
-	int ret=app_run(_("Settings"),"yamashell-settings");
+	ryui_page_build(root,build_root,NULL);
+	if(argc==2){ryui_post(open_first,argv[1]);}
+	int ret=ryui_run(_("Settings"),"yamashell-settings",root);
 	dev_close();
 	if(reopen){execl("/proc/self/exe","yamashell-settings","display",(char *)NULL);}
 	return ret;

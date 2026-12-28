@@ -52,6 +52,8 @@ bool renderer_init(struct server *s){
 #endif
 	if(s->egl_context==EGL_NO_CONTEXT || s->egl_surface==EGL_NO_SURFACE ||
 		!eglMakeCurrent(s->egl_display, s->egl_surface, s->egl_surface, s->egl_context)){goto fail;}
+	/* left over from calls without a context while the screen was off */
+	for(int i=0;i<8 && glGetError()!=GL_NO_ERROR;i++){}
 	vs=shader(GL_VERTEX_SHADER, "attribute vec2 pos; attribute vec2 uv; uniform vec4 bounds; varying vec2 texcoord; void main(){gl_Position=vec4(bounds.xy+pos*bounds.zw,0.,1.); texcoord=uv;}");
 	fs=shader(GL_FRAGMENT_SHADER, "precision mediump float; uniform sampler2D tex; uniform float opaque; uniform float native; uniform float fade; varying vec2 texcoord; void main(){vec4 c=texture2D(tex,texcoord); c=mix(c.bgra,c,native); gl_FragColor=vec4(c.rgb,mix(c.a,1.,opaque))*fade;}");
 	if(!vs || !fs){goto fail;}
@@ -108,6 +110,7 @@ bool renderer_upload(struct surface *v, struct wl_shm_buffer *b, struct rect r, 
 	rgb565=rgb565 && getenv("YAMASHELL_RGB565")!=NULL;
 #endif
 	GLenum format=rgb565 ? GL_RGB : GL_RGBA,type=rgb565 ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
+	if(!renderer_restore(v->server)){return false;}
 	if(width<=0 || height<=0 || width>4096 || height>4096 || stride<width*4){return false;}
 	if(fresh){r=(struct rect){0, 0, width, height};}
 	if(v->vc){v->texture=0;v->vc=false;}
@@ -169,6 +172,7 @@ bool renderer_vc_buffer(struct vc_buffer *b){
 #ifdef YAMASHELL_HOST
 	(void)b;return false;
 #else
+	if(!renderer_restore(b->server)){return false;}
 	glGenTextures(1, &b->texture);
 	glBindTexture(GL_TEXTURE_2D, b->texture);
 	if(!vcglTextureImage(b->id0, b->id1)){return false;}
@@ -289,9 +293,24 @@ static bool covers(struct surface *v){
 		v->x+v->content_x<=0 && v->y+v->content_y<=v->server->inset && v->width/v->scale>=screen_w && v->height/v->scale>=screen_h-v->server->inset;
 }
 
+#ifndef YAMASHELL_HOST
+extern int vcglLost(void) __attribute__((weak));
+static void renderer_abandon(struct server *s){
+	struct surface *v;
+	fprintf(stderr,"yamashell: the VC lost its state, starting the renderer again\n");
+	wl_list_for_each(v,&s->surfaces,link){v->texture=0;v->vc=false;v->shot=(struct shot){0};}
+	renderer_finish(s);
+	s->gl_lost=true;
+}
+#endif
+
 bool renderer_frame(struct server *s){
 	struct surface *v;
 	uint32_t started=milliseconds();
+#ifndef YAMASHELL_HOST
+	if(!s->gl_lost && vcglLost && vcglLost()){renderer_abandon(s);}
+#endif
+	if(!renderer_restore(s)){return false;}
 #ifndef YAMASHELL_HOST
 	if(!eglMakeCurrent(s->egl_display,s->egl_surface,s->egl_surface,s->egl_context)){return false;}
 #endif
@@ -346,4 +365,29 @@ void renderer_finish(struct server *s){
 	if(s->egl_surface!=EGL_NO_SURFACE){eglDestroySurface(s->egl_display, s->egl_surface);}
 	if(s->egl_context!=EGL_NO_CONTEXT){eglDestroyContext(s->egl_display, s->egl_context);}
 	eglTerminate(s->egl_display);
+	s->egl_surface=EGL_NO_SURFACE;s->egl_context=EGL_NO_CONTEXT;
+	s->quad=s->program=s->opaque_program=0;
+}
+
+bool renderer_release(struct server *s){
+	struct surface *v;
+	if(s->gl_lost){return true;}
+	wl_list_for_each(v,&s->surfaces,link){if(v->texture){return false;}}
+	wl_list_for_each(v,&s->surfaces,link){renderer_shot_drop(v);}
+	ui_gl_release(s);
+	renderer_finish(s);
+	s->gl_lost=true;
+	return true;
+}
+
+bool renderer_restore(struct server *s){
+	if(!s->gl_lost){return true;}
+	uint32_t started=milliseconds();
+	s->quad=s->program=s->opaque_program=0;
+	if(!renderer_init(s)){return false;}
+	if(!ui_gl_restore(s)){renderer_finish(s);return false;}
+	s->gl_lost=false;
+	fprintf(stderr,"yamashell: renderer back in %u ms\n",milliseconds()-started);
+	power_rendering(s);
+	return true;
 }

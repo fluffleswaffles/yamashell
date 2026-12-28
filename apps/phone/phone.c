@@ -11,13 +11,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <time.h>
-#include <linux/input.h>
-#include "app.h"
 #include "modem.h"
 #include "contacts.h"
 #include "calls.h"
-#include "haptics.h"
-#include "ryui.h"
+#include "libryui.h"
 
 enum{P_RECENT,P_CONTACTS,P_DIAL};
 #define ARG(i) ((void *)(intptr_t)(i))
@@ -35,7 +32,7 @@ static char ussd_text[1100],ussd_status[160];
 
 #define KEYS "123456789*0#"
 
-static bool keypad(void){return app_h>app_w || !app_hardware_keyboard();}
+static bool keypad(void){struct ryui_caps c={.size=sizeof(c)};ryui_caps(&c);return c.portrait || !c.keys;}
 
 static void history_path(char *path,size_t size){
 	const char *data=getenv("XDG_DATA_HOME"),*home=getenv("HOME");
@@ -63,14 +60,13 @@ static void edit_contact(int index){
 
 static void save_contact(ryui_node *n,void *data){
 	(void)n;(void)data;
-	const char *buttons[]={_("OK")};
-	if(!modem_number(contact_number)){modal(_("Phone number"),_("Use an international number starting with +."),buttons,1,NULL);return;}
+	if(!modem_number(contact_number)){ryui_alert(_("Phone number"),_("Use an international number starting with +."),NULL,0,NULL);return;}
 	int index=editing<0 ? ncontacts : editing;
-	if(index>=512){modal(_("Contacts"),_("The contact list is full."),buttons,1,NULL);return;}
+	if(index>=512){ryui_alert(_("Contacts"),_("The contact list is full."),NULL,0,NULL);return;}
 	struct contact old=contacts[index];
 	snprintf(contacts[index].name,sizeof(contacts[index].name),"%s",*contact_name ? contact_name : contact_number);
 	snprintf(contacts[index].number,sizeof(contacts[index].number),"%s",contact_number);
-	if(!contacts_save(contacts,ncontacts+(editing<0))){contacts[index]=old;modal(_("Contacts"),_("Could not save the contact."),buttons,1,NULL);return;}
+	if(!contacts_save(contacts,ncontacts+(editing<0))){contacts[index]=old;ryui_alert(_("Contacts"),_("Could not save the contact."),NULL,0,NULL);return;}
 	ncontacts=contacts_load(contacts,512);ryui_back();
 }
 
@@ -79,13 +75,13 @@ static void delete_contact(int answer){
 	memmove(contacts+editing,contacts+editing+1,(ncontacts-editing-1)*sizeof(*contacts));
 	bool saved=contacts_save(contacts,ncontacts-1);ncontacts=contacts_load(contacts,512);
 	if(saved){ryui_back();}
-	else{const char *buttons[]={_("OK")};modal(_("Contacts"),_("Could not delete the contact."),buttons,1,NULL);}
+	else{ryui_alert(_("Contacts"),_("Could not delete the contact."),NULL,0,NULL);}
 }
 
 static void ask_delete(ryui_node *n,void *data){
 	(void)n;(void)data;
 	const char *buttons[]={_("Cancel"),_("Delete")};
-	modal(_("Delete contact?"),_("This removes the contact from the phone, not from the SIM."),buttons,2,delete_contact);
+	ryui_alert(_("Delete contact?"),_("This removes the contact from the phone, not from the SIM."),buttons,2,delete_contact);
 }
 
 static void build_editor(ryui_node *p,void *data){
@@ -132,8 +128,8 @@ static bool current_call(unsigned *id,unsigned *status){
 }
 
 static void hold(void){
-	unsigned id,status;char text[4];if(!current_call(&id,&status) || (status!=8 && status!=12)){haptics_play(HAPTIC_REJECT);return;}
-	snprintf(text,sizeof(text),"%u",id);callctl(status==12 ? "retrieve" : "hold",text);haptics_play(HAPTIC_CLICK);
+	unsigned id,status;char text[4];if(!current_call(&id,&status) || (status!=8 && status!=12)){ryui_feel(RYUI_FEEL_REJECT);return;}
+	snprintf(text,sizeof(text),"%u",id);callctl(status==12 ? "retrieve" : "hold",text);ryui_feel(RYUI_FEEL_CLICK);
 }
 
 /* a helper whose output ended: reaped now if it is gone, else by app_step's loop, never waited for */
@@ -154,9 +150,6 @@ static void ussd_answer(int button){
 	if(button==1){ussd.replying=true;dial_from("");}
 	else{ussd_stop();}
 }
-
-/* stdin stays open: the network may ask again in the same session (the helper reads it only then) */
-static void ussd_seen(int button){(void)button;}
 
 static void ussd_start(void){
 	int out[2],in[2];char path[512];helper("modem-ussd",path,sizeof(path));
@@ -187,12 +180,13 @@ static void ussd_line(void){
 	ussd_text[at]=0;
 	if(!strcmp(kind,"request")){
 		ussd.request=true;const char *buttons[]={_("End"),_("Reply")};
-		haptics_play(HAPTIC_NOTE);modal(_("Service message"),ussd_text,buttons,2,ussd_answer);
+		ryui_feel(RYUI_FEEL_NOTE);ryui_alert(_("Service message"),ussd_text,buttons,2,ussd_answer);
 	}
 	else if(!strcmp(kind,"reply") || !strcmp(kind,"notify") || (!strcmp(kind,"end") && *ussd_text) || !strcmp(kind,"error")){
-		ussd.request=false;const char *buttons[]={_("OK")};
-		haptics_play(strcmp(kind,"error") ? HAPTIC_NOTE : HAPTIC_REJECT);
-		modal(strcmp(kind,"error") ? _("Service message") : _("Service code failed"),ussd_text,buttons,1,ussd_seen);
+		/* stdin stays open: the network may ask again in the same session (the helper reads it only then) */
+		ussd.request=false;
+		ryui_feel(strcmp(kind,"error") ? RYUI_FEEL_NOTE : RYUI_FEEL_REJECT);
+		ryui_alert(strcmp(kind,"error") ? _("Service message") : _("Service code failed"),ussd_text,NULL,0,NULL);
 	}
 	else if(!strcmp(kind,"end")){ussd_stop();}
 }
@@ -220,34 +214,33 @@ static const char *import_title;
 
 static void import_answer(int answer){
 	if(answer!=1){return;}
-	int total=ncontacts;const char *ok[]={_("OK")};
+	int total=ncontacts;
 	for(int i=0;i<nincoming;i++){
 		bool duplicate=false;
 		for(int j=0;j<total;j++){if(!strcmp(incoming[i].number,contacts[j].number)){duplicate=true;break;}}
 		if(duplicate){continue;}
-		if(total==512){modal(import_title,_("The contact list is full. No changes were saved."),ok,1,NULL);return;}
+		if(total==512){ryui_alert(import_title,_("The contact list is full. No changes were saved."),NULL,0,NULL);return;}
 		contacts[total++]=incoming[i];
 	}
-	if(!contacts_save(contacts,total)){modal(import_title,_("Could not save contacts. The existing file was not replaced."),ok,1,NULL);return;}
+	if(!contacts_save(contacts,total)){ryui_alert(import_title,_("Could not save contacts. The existing file was not replaced."),NULL,0,NULL);return;}
 	char body[128];snprintf(body,sizeof(body),P_("Imported %d contact","Imported %d contacts",(unsigned long)(total-ncontacts)),total-ncontacts);
-	ncontacts=contacts_load(contacts,512);modal(import_title,body,ok,1,NULL);
+	ncontacts=contacts_load(contacts,512);ryui_alert(import_title,body,NULL,0,NULL);
 }
 
 static void import_ask(const char *title,bool sim){
 	char body[320];const char *buttons[]={_("Cancel"),_("Import")};
 	if(sim){snprintf(body,sizeof(body),P_("Import %d SIM contact? Existing contacts are kept and duplicate numbers are skipped.","Import %d SIM contacts? Existing contacts are kept and duplicate numbers are skipped.",(unsigned long)nincoming),nincoming);}
 	else{snprintf(body,sizeof(body),P_("Import %d phone number? Existing contacts are kept and duplicate numbers are skipped.","Import %d phone numbers? Existing contacts are kept and duplicate numbers are skipped.",(unsigned long)nincoming),nincoming);}
-	import_title=title;modal(title,body,buttons,2,import_answer);
+	import_title=title;ryui_alert(title,body,buttons,2,import_answer);
 }
 
 static void vcard_picked(const char *path){
-	const char *ok[]={_("OK")};
-	if(!(nincoming=contacts_read(path,incoming,512))){modal(_("Import vCard"),_("No readable vCard contacts were found."),ok,1,NULL);return;}
+	if(!(nincoming=contacts_read(path,incoming,512))){ryui_alert(_("Import vCard"),_("No readable vCard contacts were found."),NULL,0,NULL);return;}
 	import_ask(_("Import vCard"),false);
 }
 
 static void sim_done(void){
-	char error[160]="";const char *ok[]={_("OK")};nincoming=0;
+	char error[160]="";nincoming=0;
 	for(char *line=strtok(sim.text,"\n");line;line=strtok(NULL,"\n")){
 		unsigned record;int at=0;
 		if(!strncmp(line,"error ",6) && !*error){snprintf(error,sizeof(error),"%s",line+6);continue;}
@@ -258,7 +251,7 @@ static void sim_done(void){
 		c->number[n]=0;if(n<2){continue;}
 		snprintf(c->name,sizeof(c->name),"%s",*name ? name : c->number);nincoming++;
 	}
-	if(!nincoming){modal(_("SIM contacts"),*error ? error : _("The SIM has no contacts."),ok,1,NULL);return;}
+	if(!nincoming){ryui_alert(_("SIM contacts"),*error ? error : _("The SIM has no contacts."),NULL,0,NULL);return;}
 	import_ask(_("SIM contacts"),true);
 }
 
@@ -293,24 +286,24 @@ static void call(void){
 		ussd.replying=ussd.request=false;snprintf(ussd_status,sizeof(ussd_status),_("Sending %s..."),number);number[0]=0;return;
 	}
 	if(ussd_code(number)){
-		if(ussd.out>=0){haptics_play(HAPTIC_REJECT);return;}
+		if(ussd.out>=0){ryui_feel(RYUI_FEEL_REJECT);return;}
 		ussd_start();return;
 	}
 	if(!modem_dial_number(number)){
-		const char *buttons[]={_("OK")};modal(_("Phone number"),_("Use 3 to 20 digits, or an international number starting with +."),buttons,1,NULL);return;
+		ryui_alert(_("Phone number"),_("Use 3 to 20 digits, or an international number starting with +."),NULL,0,NULL);return;
 	}
 	modem_job_start(&job,MODEM_CALL,number,NULL);
 }
 
-static void call_tap(ryui_node *n,void *data){(void)n;(void)data;haptics_play(HAPTIC_CLICK);call();}
+static void call_tap(ryui_node *n,void *data){(void)n;(void)data;ryui_feel(RYUI_FEEL_CLICK);call();}
 static void hold_tap(ryui_node *n,void *data){(void)n;(void)data;hold();}
-static void erase(ryui_node *n,void *data){(void)data;haptics_play(HAPTIC_CLICK);ryui_erase(ryui_parent(n));}
+static void erase(ryui_node *n,void *data){(void)data;ryui_feel(RYUI_FEEL_CLICK);ryui_erase(ryui_parent(n));}
 static void pick_recent(ryui_node *n,void *data){(void)n;dial_from(recent[INT(data)].number);}
 
 static void pick_contact(ryui_node *n,void *data){
 	(void)n;picked=INT(data);
 	const char *buttons[]={_("Cancel"),_("Edit"),_("Call")};
-	modal(contacts[picked].name,contacts[picked].number,buttons,3,contact_action);
+	ryui_alert(contacts[picked].name,contacts[picked].number,buttons,3,contact_action);
 }
 
 static void new_contact(ryui_node *n,void *data){(void)n;(void)data;edit_contact(-1);}
@@ -382,6 +375,7 @@ static bool dialled(const char *num,const char *q){
 
 static void build_contacts(ryui_node *v){
 	ryui_node *f=ryui_field(v,NULL,query,sizeof(query),_("Search contacts"),NULL);ryui_autofocus(f);
+	if(job.running){ryui_disable(f);}
 	if(*query){
 		int found=0;
 		for(int i=0;i<ncontacts;i++){
@@ -407,7 +401,8 @@ static void build_dial(ryui_node *v){
 	unsigned status=0;bool call_on=in_call(&status);
 	ryui_node *f=ryui_field(v,NULL,number,sizeof(number),ussd.replying ? _("Reply") : _("+ Number"),NULL);
 	ryui_input(f,RYUI_PHONE);ryui_size(f,RYUI_LARGE);ryui_autofocus(f);
-	if(!job.running){
+	if(job.running){ryui_disable(f);}
+	else{
 		ryui_node *b=ryui_button(f,RYUI_I_BACKSPACE,NULL,RYUI_PLAIN);
 		ryui_on(b,erase,NULL);
 		if(!*number){ryui_dim(b);}
@@ -440,50 +435,59 @@ static void build_root(ryui_node *p,void *data){
 /* what the dial page shows from outside the app: a change rebuilds it */
 static unsigned seen;
 
-bool app_step(float dt){
+static bool step(float dt){
+	(void)dt;
 	bool was=job.running,changed=ussd_poll();changed|=sim_poll();modem_job_poll(&job);
 	for(int i=0;i<8;i++){if(helpers[i] && waitpid(helpers[i],NULL,WNOHANG)==helpers[i]){helpers[i]=0;}}
-	if(was && !job.running && job.result){haptics_play(HAPTIC_REJECT);}
-	if(app_ms()-checked>2000){checked=app_ms();ncontacts=contacts_load(contacts,512);load_recent();changed=true;}
+	if(was && !job.running && job.result){ryui_feel(RYUI_FEEL_REJECT);}
+	if(ryui_ms()-checked>2000){checked=ryui_ms();ncontacts=contacts_load(contacts,512);load_recent();changed=true;}
 	unsigned status=0,now=(job.running ? 1 : 0)|(job.result ? 2 : 0)|(sim.out>=0 ? 4 : 0)|(ussd.out>=0 ? 8 : 0)|(in_call(&status) ? 16 : 0)|status<<8;
 	if(changed || now!=seen){seen=now;ryui_refresh();}
-	if(job.running){app_wake(1000);}
-	return ryui_step(dt) || changed || was!=job.running || ussd.out>=0 || sim.out>=0;
+	if(job.running){ryui_wake(1000);}
+	return changed || was!=job.running || ussd.out>=0 || sim.out>=0;
 }
 
-void app_key(uint32_t key){
-	if(ryui_top()==root && (key==KEY_PICKUP_PHONE || key==KEY_PHONE)){
-		if(ryui_tab_index(root)!=P_DIAL){ryui_key(KEY_OK);}
-		if(ryui_tab_index(root)==P_DIAL){call();}
-		return;
+static bool pressed(int action){
+	if(ryui_top()!=root){return false;}
+	if(action==RYUI_ACT_CALL){
+		if(ryui_tab_index(root)!=P_DIAL){ryui_act(RYUI_ACT_ACTIVATE);}
+		if(ryui_tab_index(root)==P_DIAL){call();ryui_refresh();}
+		return true;
 	}
-	if(ryui_top()==root && key==KEY_ESC && (job.running || ussd.replying)){if(job.running){modem_job_stop(&job);}else{ussd_stop();}return;}
-	ryui_key(key);
+	if(action==RYUI_ACT_BACK && (job.running || ussd.replying)){
+		if(job.running){modem_job_stop(&job);}else{ussd_stop();}
+		ryui_refresh();
+		return true;
+	}
+	return false;
 }
 
-void app_text(const char *utf8){
-	if(ryui_top()!=root){ryui_text(utf8);return;}
+static bool typed(const char *utf8){
+	if(ryui_top()!=root){return false;}
 	unsigned status;
-	if(in_call(&status) && status==8 && strlen(utf8)==1 && strchr(KEYS,*utf8)){callctl("dtmf",utf8);return;}
-	if(job.running){return;}
+	if(in_call(&status) && status==8 && strlen(utf8)==1 && strchr(KEYS,*utf8)){callctl("dtmf",utf8);return true;}
 	/* digits dial, letters look a contact up */
 	int was=ryui_tab_index(root);
-	if(was==P_CONTACTS){ryui_text(utf8);return;}
+	if(job.running || was==P_CONTACTS){return false;}
 	ryui_tab_show(root,P_DIAL);
-	if(ryui_text(utf8)){return;}
+	if(ryui_text(utf8)){return true;}
 	ryui_tab_show(root,P_CONTACTS);
-	if(!ryui_text(utf8)){ryui_tab_show(root,was);}
+	if(ryui_text(utf8)){return true;}
+	ryui_tab_show(root,was);
+	return false;
 }
 
 int main(void){
 	umask(077);
+	ryui_translations("yamashell",NULL);
 	ncontacts=contacts_load(contacts,512);
 	char path[768],line[64];history_path(path,sizeof(path));FILE *f=fopen(path,"r");
 	if(f){while(fgets(line,sizeof(line),f)){line[strcspn(line,"\r\n")]=0;if(!modem_number(line)){continue;}if(nrecent==128){nrecent--;}memmove(recent+1,recent,nrecent*sizeof(*recent));nrecent++;snprintf(recent[0].number,sizeof(recent[0].number),"%.23s",line);snprintf(recent[0].name,sizeof(recent[0].name),"%s",line);}fclose(f);}
 	load_recent();
 	root=ryui_page(_("Phone"),true);
-	ryui_page_build(root,build_root,NULL);ryui_push(root);
-	int result=app_run(_("Phone"),"yamashell-phone");modem_job_close(&job);
+	ryui_page_build(root,build_root,NULL);
+	ryui_on_step(step);ryui_on_action(pressed);ryui_on_text(typed);
+	int result=ryui_run(_("Phone"),"yamashell-phone",root);modem_job_close(&job);
 	if(sim.out>=0){close(sim.out);kill(sim.pid,SIGTERM);waitpid(sim.pid,NULL,0);}
 	if(ussd.out>=0){ussd_stop();close(ussd.out);if(ussd.pid>0){kill(ussd.pid,SIGTERM);waitpid(ussd.pid,NULL,0);}}
 	return result;

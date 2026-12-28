@@ -186,6 +186,7 @@ float ry_hero(float x,float y,float w,float size,const unsigned char *bitmap,int
 float ry_hero_height(float w,float size,const char *line1,const char *line2);
 /* a picture choice: pick 0..1 the accent frame and check, press the finger's shade */
 void ry_thumb(float x,float y,float w,float h,const unsigned char *rgb,int pw,int ph,float fade,bool failed,float pick,float press,bool focused);
+void ry_square(float x,float y,float w,float h,const unsigned char *rgb,int pw,int ph,float fade,bool failed,uint32_t cp,const char *label,float press,bool focused);
 /* a sensor panel: icon and title on top, a big value under them; a tint colors it, the ink follows */
 void ry_panel(float x,float y,float w,float h,uint32_t cp,const char *title,const char *value,uint32_t tint);
 /* a table row: left and right in the sub tone, mid centred in its tint */

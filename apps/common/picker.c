@@ -10,6 +10,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include "app.h"
+#include "i18n.h"
 #include "ryui.h"
 
 #define ENTRIES 256

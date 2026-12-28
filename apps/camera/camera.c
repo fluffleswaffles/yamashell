@@ -3,7 +3,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/input.h>
+#include <math.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -15,15 +15,13 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "app.h"
-#include "haptics.h"
 #include "merge.h"
 #include "photo.h"
 #include "vccam.h"
-#include "ryui.h"
+#include "libryui.h"
 
+#define STRIP 24		/* under the picture for the status and the zoom, the preview covers what is on it */
 #define LAYER 20		/* above the shell's EGL windows (10), the shade too */
-#define TOP_PX ((int)lroundf(30*config_scale())) /* the shell puts app windows under its status bar */
 #define ZOOM_MAX 8.f
 #define TORCH "/sys/class/leds/e6:white:torch/brightness"
 #define QUALITY 97
@@ -48,13 +46,27 @@ static _Atomic bool busy;
 static char status[160];
 static uint32_t status_at,view_at;
 static struct vccam_view shown;
-static float zoom=1,zoom_sent=1,drag_zoom,spin,fx,fy,fw,fh;
+static float zoom=1,zoom_sent=1,drag_zoom,fx,fy,fw,fh;
 static double drag_y;
 static uint32_t zoom_next;static unsigned zoom_failed;
 static void say(const char *format,const char *what);
 
+static bool device(void){
+	for(int i=0;fd<0;i++){
+		fd=open("/dev/vc-camera",O_RDWR|O_CLOEXEC);
+		if(fd<0 && (errno!=EBUSY || i>=40)){return false;}
+		if(fd<0){usleep(100000);}
+	}
+	return true;
+}
+
 static void *start(void *arg){
-	(void)arg;struct vccam_start s={.camera=(uint32_t)camera|(video ? VCCAM_VIDEO : 0)};
+	(void)arg;
+	if(!device()){
+		snprintf(failure,sizeof(failure),"%s",errno==EBUSY ? _("Another app has the camera.") : _("The camera driver (vc-camera) is not loaded."));
+		state=S_FAILED;return NULL;
+	}
+	struct vccam_start s={.camera=(uint32_t)camera|(video ? VCCAM_VIDEO : 0)};
 	if(!ioctl(fd,VCCAM_IOC_START,&s)){state=S_ON;return NULL;}
 	snprintf(failure,sizeof(failure),"%s",errno==EBUSY ? _("The camera is busy. If it stays so, restart the phone.") :
 		errno==ETIMEDOUT ? _("The camera did not answer.") : strerror(errno));
@@ -73,30 +85,28 @@ static void set_torch(bool on){
 	bool ok=fputs(on ? "1" : "0",f)>=0;
 	if(fclose(f)==0 && ok){torch=on;}
 }
-/* a crash leaves no torch on (TERM/INT end app_run, which turns it off; a KILL is caught at the next start) */
+/* a crash leaves no torch on (TERM/INT end ryui_run, which turns it off; a KILL is caught at the next start) */
 static void torch_crash(int sig){
 	int f=open(TORCH,O_WRONLY|O_CLOEXEC);if(f>=0){if(write(f,"0",1)){}close(f);}
 	signal(sig,SIG_DFL);raise(sig);
 }
 
 static void update_view(void){
-	struct vccam_view v={0};
-	if(state==S_ON && app_focused() && app_activated() && !modal_shown() && !ryui_tools_open() && fw>0){
-		v=(struct vccam_view){(int)lroundf(fx*app_scale),TOP_PX+(int)lroundf(fy*app_scale),(uint32_t)lroundf(fw*app_scale),(uint32_t)lroundf(fh*app_scale),LAYER,1};
-	}
+	struct vccam_view v={0};int px[4];
+	if(state==S_ON && ryui_overlay(fx,fy,fw,fh,px)){v=(struct vccam_view){px[0],px[1],(uint32_t)px[2],(uint32_t)px[3],LAYER,1};}
 	/* a shot holds the driver: no ioctls until it is done */
-	if(busy || !memcmp(&v,&shown,sizeof(v)) || !(state==S_ON || shown.on) || app_ms()-view_at<1000){return;}
-	if(!ioctl(fd,VCCAM_IOC_VIEW,&v)){shown=v;}else{view_at=app_ms();}
+	if(busy || !memcmp(&v,&shown,sizeof(v)) || !(state==S_ON || shown.on) || ryui_ms()-view_at<1000){return;}
+	if(!ioctl(fd,VCCAM_IOC_VIEW,&v)){shown=v;}else{view_at=ryui_ms();}
 }
 
-static void set_zoom(float z){zoom=clampf(z,1,ZOOM_MAX);app_redraw();}
+static void set_zoom(float z){zoom=fminf(fmaxf(z,1),ZOOM_MAX);ryui_refresh();}
 
 static void send_zoom(void){
-	if(state!=S_ON || busy || fabsf(zoom-zoom_sent)<.01f || (int32_t)(app_ms()-zoom_next)<0){return;}
+	if(state!=S_ON || busy || fabsf(zoom-zoom_sent)<.01f || (int32_t)(ryui_ms()-zoom_next)<0){return;}
 	struct vccam_prop p={VCCAM_PROP_ZOOM,(uint32_t)lroundf(zoom*65536)};
-	if(!ioctl(fd,VCCAM_IOC_PROP,&p)){zoom_sent=zoom;zoom_next=app_ms()+40;zoom_failed=0;return;}
-	zoom_next=app_ms()+1000;
-	if(++zoom_failed>=3){zoom_failed=0;zoom=zoom_sent;say(_("The camera refused the zoom"),"");app_redraw();}
+	if(!ioctl(fd,VCCAM_IOC_PROP,&p)){zoom_sent=zoom;zoom_next=ryui_ms()+40;zoom_failed=0;return;}
+	zoom_next=ryui_ms()+1000;
+	if(++zoom_failed>=3){zoom_failed=0;zoom=zoom_sent;say(_("The camera refused the zoom"),"");ryui_refresh();}
 }
 
 static bool halt(void){
@@ -106,7 +116,7 @@ static bool halt(void){
 		snprintf(failure,sizeof(failure),_("The camera did not stop (%s). Restart the phone if it stays so."),strerror(errno));
 		state=S_FAILED;return false;
 	}
-	shown=off;state=S_OFF;return true;
+	close(fd);fd=-1;shown=off;state=S_OFF;return true;
 }
 
 static void switch_camera(void){
@@ -119,8 +129,8 @@ static void switch_video(void){
 	video=!video;camera=VCCAM_REAR;begin();
 }
 
-__attribute__((noinline)) static void say(const char *fmt,const char *arg){snprintf(status,sizeof(status),fmt,arg);status_at=app_ms();}
-static void say_lost(const char *fmt,const char *name,unsigned lost){snprintf(status,sizeof(status),fmt,name,lost);status_at=app_ms();}
+__attribute__((noinline)) static void say(const char *fmt,const char *arg){snprintf(status,sizeof(status),fmt,arg);status_at=ryui_ms();}
+static void say_lost(const char *fmt,const char *name,unsigned lost){snprintf(status,sizeof(status),fmt,name,lost);status_at=ryui_ms();}
 
 static bool set_prop(uint32_t key,uint32_t value){struct vccam_prop p={key,value};return !ioctl(fd,VCCAM_IOC_PROP,&p);}
 
@@ -201,25 +211,26 @@ static void finish_record(void){
 }
 
 static void presence(void){
-	if(fd<0){return;}
-	if(app_focused() && app_activated()){
+	int where=ryui_presence();
+	if(where==RYUI_FRONT){
 		away_at=0;
 		if(state==S_OFF){begin();}
 		return;
 	}
-	if(!away_at){away_at=app_ms()|1;}
-	if(recording && !finishing && !app_focused()){finish_record();}
-	if(state==S_ON && !busy && (!app_focused() || (int32_t)(app_ms()-away_at)>AWAY_MS)){halt();}
+	if(!away_at){away_at=ryui_ms()|1;}
+	if(state==S_FAILED && fd<0){state=S_OFF;}
+	if(recording && !finishing && where==RYUI_AWAY){finish_record();}
+	if(state==S_ON && !busy && (where==RYUI_AWAY || (int32_t)(ryui_ms()-away_at)>AWAY_MS)){halt();}
 }
 
 static void shutter(void){
-	if(video && recording){haptics_play(HAPTIC_OFF);finish_record();return;}
-	if(state!=S_ON || busy){haptics_play(HAPTIC_REJECT);return;}
-	haptics_play(HAPTIC_CLICK);
+	if(video && recording){ryui_feel(RYUI_FEEL_OFF);finish_record();return;}
+	if(state!=S_ON || busy){ryui_feel(RYUI_FEEL_REJECT);return;}
+	ryui_feel(RYUI_FEEL_CLICK);
 	if(shot_joinable){pthread_join(shot_thread,NULL);shot_joinable=false;}
 	busy=true;
 	if(video){
-		recording=true;finishing=false;record_at=app_ms();say(_("Recording"),"");
+		recording=true;finishing=false;record_at=ryui_ms();say(_("Recording"),"");
 		if(pthread_create(&shot_thread,NULL,record,NULL)){recording=false;busy=false;say(_("No thread for the video"),"");return;}
 		shot_joinable=true;return;
 	}
@@ -228,19 +239,19 @@ static void shutter(void){
 }
 
 static void act(int b){
-	if(b==B_SWITCH){haptics_play(HAPTIC_CLICK);switch_camera();}
+	if(b==B_SWITCH){ryui_feel(RYUI_FEEL_CLICK);switch_camera();}
 	else if(b==B_SHUTTER){shutter();}
-	else if(b==B_TORCH){set_torch(!torch);haptics_play(torch ? HAPTIC_ON : HAPTIC_OFF);}
+	else if(b==B_TORCH){set_torch(!torch);ryui_feel(torch ? RYUI_FEEL_ON : RYUI_FEEL_OFF);}
 	else if(b==B_VIDEO){
-		if(busy || state==S_STARTING){haptics_play(HAPTIC_REJECT);}else{haptics_play(HAPTIC_CLICK);switch_video();}
+		if(busy || state==S_STARTING){ryui_feel(RYUI_FEEL_REJECT);}else{ryui_feel(RYUI_FEEL_CLICK);switch_video();}
 	}
-	else if(state!=S_ON || busy || (video && (b==B_NIGHT || b==B_FLASH))){haptics_play(HAPTIC_REJECT);}
+	else if(state!=S_ON || busy || (video && (b==B_NIGHT || b==B_FLASH))){ryui_feel(RYUI_FEEL_REJECT);}
 	else if(b==B_NIGHT){
 		if(set_prop(VCCAM_PROP_NIGHT,!night)){night=!night;say(night ? _("Night: four shots, merged") : _("Night off"),"");}
-		haptics_play(night ? HAPTIC_ON : HAPTIC_OFF);
+		ryui_feel(night ? RYUI_FEEL_ON : RYUI_FEEL_OFF);
 	}else if(b==B_FLASH){
 		if(set_prop(VCCAM_PROP_FLASH,flash ? 0 : 2)){flash=!flash;}
-		haptics_play(flash ? HAPTIC_ON : HAPTIC_OFF);
+		ryui_feel(flash ? RYUI_FEEL_ON : RYUI_FEEL_OFF);
 	}
 }
 
@@ -249,32 +260,30 @@ static void tool_tap(ryui_node *n,void *data){(void)n;act(INT(data));}
 /* the viewfinder's backdrop, 4:3 in the canvas: the preview is a VC layer under it */
 static void viewfinder(float x,float y,float w,float h){
 	float shape=video ? 16/9.f : 4/3.f;
-	fw=fminf(w,h*shape);fh=fw/shape;fx=x+(w-fw)/2;fy=y+(h-fh)/2;
-	ry_fill(fx,fy,fw,fh,8,0x111111,0x050505,1);
+	fw=fminf(w,(h-STRIP)*shape);fh=fw/shape;fx=x+(w-fw)/2;fy=y+fminf((h-fh)/2,h-STRIP-fh);
+	uint32_t white=0xffffff;float cx=fx+fw/2,cy=fy+fh/2;
+	ryui_paint_fill(fx,fy,fw,fh,8,0x0b0b0b,1);
 	if(state==S_STARTING || state==S_OFF){
-		ry_spinner(fx+fw/2,fy+fh/2,22,spin,1);
-		ry_label_fit(RY_T_BODY,fx+fw/2,fy+fh/2+52,fw-24,video ? _("Starting the video camera") : camera==VCCAM_REAR ? _("Starting the camera") : _("Starting the front camera"),1,1);
+		ryui_paint_spinner(cx,cy,22,1);
+		ryui_paint_text(cx,cy+52,fw-24,video ? _("Starting the video camera") : camera==VCCAM_REAR ? _("Starting the camera") : _("Starting the front camera"),RYUI_MEDIUM,1,white,.75f);
 	}else if(state==S_FAILED){
-		ry_label_fit(RY_T_ROW,fx+fw/2,fy+fh/2-6,fw-24,_("No camera"),1,1);
-		ry_paragraph_centred(RY_T_CAPTION,fx+24,fy+fh/2+20,fw-48,failure,1);
+		ryui_paint_text(cx,cy-6,fw-24,_("No camera"),RYUI_MEDIUM,1,white,1);
+		ryui_paint_wrapped(cx,cy+20,fw-48,failure,RYUI_SMALL,1,white,.6f);
 	}
-	if(status[0]){ry_label_tint(RY_T_CAPTION,x+w/2,fminf(fy+fh+20,y+h-14),fw-24,status,1,C_WHITE,.85f);}
+	float below=fminf(fy+fh+20,y+h-7);
+	if(status[0]){ryui_paint_text(cx,below,w-100,status,RYUI_SMALL,1,white,.85f);}
 	char z[16];snprintf(z,sizeof(z),"%.1f\xc3\x97",zoom);
-	ry_label_tint(RY_T_CAPTION,fx+fw-12,fy+fh-12,0,z,2,C_WHITE,.75f);
+	ryui_paint_text(x+w-8,below,0,z,RYUI_SMALL,2,white,.75f);
 }
 
 /* a finger on the picture zooms */
 static bool zoom_touch(int s,double x,double y){
-	if(s==T_DOWN){
+	if(s==RYUI_DOWN){
 		if(state!=S_ON || x<fx || x>=fx+fw || y<fy || y>=fy+fh){return false;}
 		drag_y=y;drag_zoom=zoom;return true;
 	}
-	if(s==T_MOVE){set_zoom(drag_zoom*powf(2,(float)(drag_y-y)/120));}
+	if(s==RYUI_MOVE){set_zoom(drag_zoom*powf(2,(float)(drag_y-y)/120));}
 	return true;
-}
-
-static void shutter_draw(float cx,float cy,float r,float p,float a){
-	ry_shutter(cx,cy,r,video,video && recording,p,busy,spin,video ? (recording ? RYUI_I_STOP : RYUI_I_RECORD) : night ? RYUI_I_NIGHT : RYUI_I_CAMERA,a);
 }
 
 static void build(ryui_node *p,void *data){
@@ -286,7 +295,9 @@ static void build(ryui_node *p,void *data){
 	b=ryui_tool(t,RYUI_I_SWITCH_CAMERA,_("Switch camera"),false);ryui_on(b,tool_tap,ARG(B_SWITCH));if(!ready){ryui_dim(b);}
 	/* TRANSLATORS: camera tool labels, about 10 characters fit */
 	b=ryui_tool(t,RYUI_I_NIGHT,_("Night"),night);ryui_spare(b);ryui_on(b,tool_tap,ARG(B_NIGHT));if(!still){ryui_dim(b);}
-	b=ryui_tool(t,RYUI_I_CAMERA,NULL,false);ryui_tool_draw(b,shutter_draw);ryui_on(b,tool_tap,ARG(B_SHUTTER));
+	/* TRANSLATORS: the camera's big button in a menu */
+	b=ryui_tool(t,video ? (recording ? RYUI_I_STOP : RYUI_I_RECORD) : night ? RYUI_I_NIGHT : RYUI_I_CAMERA,_("Shutter"),false);
+	ryui_shutter(b,video,video && recording,busy);ryui_on(b,tool_tap,ARG(B_SHUTTER));
 	/* TRANSLATORS: camera tool labels, about 10 characters fit */
 	b=ryui_tool(t,flash ? RYUI_I_FLASH : RYUI_I_FLASH_OFF,_("Flash"),flash);ryui_spare(b);ryui_on(b,tool_tap,ARG(B_FLASH));if(!still){ryui_dim(b);}
 	/* TRANSLATORS: camera tool labels, about 10 characters fit */
@@ -298,41 +309,43 @@ static void build(ryui_node *p,void *data){
 /* what the tools show: a change rebuilds them */
 static unsigned seen;
 
-bool app_step(float dt){
-	bool moving=false;
+static bool step(float dt){
+	(void)dt;bool moving=false;
 	presence();
-	if(state==S_STARTING || (busy && !recording)){spin+=dt*4;moving=true;}
+	if(state==S_STARTING || (busy && !recording) || finishing){moving=true;}
 	if(recording){
-		static uint32_t shown_s=~0u;uint32_t sec=(app_ms()-record_at)/1000;
+		static uint32_t shown_s=~0u;uint32_t sec=(ryui_ms()-record_at)/1000;
 		if(sec!=shown_s){shown_s=sec;char t[16];snprintf(t,sizeof(t),"%u:%02u",sec/60,sec%60);say(_("Recording %s"),t);}
 	}
 	static uint32_t said;
-	if(status[0] && !busy && app_ms()-status_at>4000){status[0]=0;moving=true;}
+	if(status[0] && !busy && ryui_ms()-status_at>4000){status[0]=0;moving=true;}
 	else if(status[0] && status_at!=said){said=status_at;moving=true;}
-	if(recording){app_wake(finishing ? 100 : 1000-(app_ms()-record_at)%1000);}
+	if(recording){ryui_wake(finishing ? 100 : 1000-(ryui_ms()-record_at)%1000);}
 	unsigned now=state|busy<<2|recording<<3|torch<<4|night<<5|flash<<6|video<<7;
 	if(now!=seen){seen=now;ryui_refresh();}
 	update_view();send_zoom();
-	return ryui_step(dt) || moving || (state==S_ON && fabsf(zoom-zoom_sent)>=.01f);
+	return moving || (state==S_ON && fabsf(zoom-zoom_sent)>=.01f);
 }
 
-void app_key(uint32_t key){
-	if(key==KEY_UP || key==KEY_VOLUMEUP){haptics_play(HAPTIC_TICK);set_zoom(zoom*1.25f);}
-	else if(key==KEY_DOWN || key==KEY_VOLUMEDOWN){haptics_play(HAPTIC_TICK);set_zoom(zoom*.8f);}
-	else if(key==KEY_OK || key==KEY_ENTER || key==KEY_CAMERA){act(B_SHUTTER);}
-	else if(key==KEY_LEFT || key==KEY_RIGHT){act(B_SWITCH);}
-	else{ryui_key(key);}
+static bool pressed(int action){
+	switch(action){
+	case RYUI_ACT_UP:case RYUI_ACT_ZOOM_IN:ryui_feel(RYUI_FEEL_TICK);set_zoom(zoom*1.25f);return true;
+	case RYUI_ACT_DOWN:case RYUI_ACT_ZOOM_OUT:ryui_feel(RYUI_FEEL_TICK);set_zoom(zoom*.8f);return true;
+	case RYUI_ACT_ACTIVATE:case RYUI_ACT_CAMERA:act(B_SHUTTER);return true;
+	case RYUI_ACT_LEFT:case RYUI_ACT_RIGHT:act(B_SWITCH);return true;
+	}
+	return false;
 }
 
 int main(void){
+	ryui_translations("yamashell",NULL);
 	set_torch(false);
 	static const int crashes[]={SIGSEGV,SIGBUS,SIGABRT,SIGFPE,SIGILL,SIGHUP,SIGQUIT};
 	for(size_t i=0;i<sizeof(crashes)/sizeof(*crashes);i++){signal(crashes[i],torch_crash);}
-	fd=open("/dev/vc-camera",O_RDWR|O_CLOEXEC);
-	if(fd<0){snprintf(failure,sizeof(failure),"%s",errno==EBUSY ? _("Another app has the camera.") : _("The camera driver (vc-camera) is not loaded."));state=S_FAILED;}
 	ryui_node *p=ryui_page(NULL,false);
-	ryui_page_bare(p);ryui_page_build(p,build,NULL);ryui_push(p);
-	int result=app_run(_("Camera"),"yamashell-camera");
+	ryui_page_bare(p);ryui_page_build(p,build,NULL);
+	ryui_on_step(step);ryui_on_action(pressed);
+	int result=ryui_run(_("Camera"),"yamashell-camera",p);
 	if(fd>=0 && shown.on){struct vccam_view off={0};ioctl(fd,VCCAM_IOC_VIEW,&off);}
 	if(running_thread){pthread_join(thread,NULL);}
 	if(recording && !finishing){finish_record();}

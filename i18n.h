@@ -13,6 +13,8 @@ const char *i18n_n(const char *one,const char *many,unsigned long n) __attribute
 void i18n_load(void);
 /* msgid from another catalog in the language in use: an app's .desktop Name with X-GNOME-Gettext-Domain */
 const char *i18n_domain(const char *domain,const char *msgid) __attribute__((format_arg(2)));
+const char *i18n_domain_n(const char *domain,const char *one,const char *many,unsigned long n) __attribute__((format_arg(2),format_arg(3)));
+void i18n_bind(const char *domain,const char *dir);
 /* "en", "ru": the language in use */
 const char *i18n_language(void);
 /* 0 Sunday as in struct tm; short is "Mon" */

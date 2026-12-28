@@ -25,6 +25,12 @@ char *bind_textdomain_codeset(const char *domain,const char *codeset);
 static char lang[16];
 static bool loaded;
 
+static void bind_domain(const char *domain,const char *dir){
+	const char *env=getenv("YAMASHELL_LOCALEDIR");
+	bindtextdomain(domain,dir ? dir : env && *env ? env : LOCALEDIR);
+	bind_textdomain_codeset(domain,"UTF-8");
+}
+
 void i18n_load(void){
 	char v[16]="";
 	loaded=true;
@@ -32,9 +38,7 @@ void i18n_load(void){
 	for(char *c=v;*c;c++){if(!isalnum((unsigned char)*c) && *c!='_' && *c!='-'){snprintf(v,sizeof(v),"en");break;}}
 	if(!strcmp(v,lang)){return;}
 	snprintf(lang,sizeof(lang),"%s",v);
-	const char *dir=getenv("YAMASHELL_LOCALEDIR");
-	bindtextdomain(DOMAIN,dir && *dir ? dir : LOCALEDIR);
-	bind_textdomain_codeset(DOMAIN,"UTF-8");
+	bind_domain(DOMAIN,NULL);
 	/* musl takes any name for LC_MESSAGES; glibc only installed ones, and ignores LANGUAGE under C.UTF-8.
 	 * setlocale also drops glibc's cached lookups */
 	setenv("LANGUAGE",lang,1);
@@ -57,6 +61,13 @@ const char *i18n_domain(const char *domain,const char *msgid){
 	if(!msgid || !*msgid){return msgid;}
 	if(!loaded){i18n_load();}
 	return dgettext(domain,msgid);
+}
+
+void i18n_bind(const char *domain,const char *dir){if(!loaded){i18n_load();}bind_domain(domain,dir);}
+
+const char *i18n_domain_n(const char *domain,const char *one,const char *many,unsigned long n){
+	if(!loaded){i18n_load();}
+	return dngettext(domain,one,many,n);
 }
 
 const char *i18n_n(const char *one,const char *many,unsigned long n){

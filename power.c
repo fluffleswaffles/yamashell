@@ -5,7 +5,10 @@
  * and the cheek's touches and keys are dropped until it comes away */
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <linux/input.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,16 +20,21 @@
 #define POWER_HOLD_MS 2000
 #define LOCK_OFF_MS 10000
 #define DOUBLE_TAP_MS 400
+#define RELEASE_MS 20000
+#define PARK_WAIT_MS 700
+#define CARD_WAKE_US 1500000
 
 struct power{
 	struct server *server;
-	struct wl_event_source *timer, *hold;
+	struct wl_event_source *timer, *hold, *release;
+	int parked;
 	const char *screen, *keyboard;
 	uint32_t activity, key_activity, dim_ms, off_ms, key_ms, tapped;
 	unsigned char swallowed[KEY_MAX+1];
 	unsigned touch_mask;
 	int brightness, key_brightness, screen_value, key_value;
 	bool asleep, dimmed, aod_on, aod, power_held, near;
+	int inhibitors;
 };
 
 static int read_value(const char *path){
@@ -51,6 +59,37 @@ static bool write_value(const char *path, int value, int *last){
 	if(ok){*last=value;}
 	else{fprintf(stderr, "yamashell: backlight write failed: %s\n", path);}
 	return ok;
+}
+
+static void slider_poll(int ms){
+	glob_t g;
+	int last=-1;
+	if(!glob("/sys/devices/platform/lock-switch/input/input*/poll", 0, NULL, &g)){write_value(g.gl_pathv[0], ms, &last);}
+	globfree(&g);
+}
+
+static pthread_mutex_t card_lock=PTHREAD_MUTEX_INITIALIZER;
+static atomic_bool card_may_sleep;
+static void *card_write(void *unused){
+	glob_t g;
+	(void)unused;
+	if(!atomic_load(&card_may_sleep)){usleep(CARD_WAKE_US);}
+	pthread_mutex_lock(&card_lock);
+	if(!glob("/sys/devices/platform/soc/20032800.mmc/mmc_host/mmc*/mmc*:*/power/control", 0, NULL, &g)){
+		for(size_t i=0;i<g.gl_pathc;i++){
+			int fd=open(g.gl_pathv[i], O_WRONLY|O_CLOEXEC);
+			const char *v=atomic_load(&card_may_sleep) ? "auto" : "on";
+			if(fd>=0){if(write(fd, v, strlen(v))<0){perror("yamashell: card power");}close(fd);}
+		}
+	}
+	globfree(&g);
+	pthread_mutex_unlock(&card_lock);
+	return NULL;
+}
+static void card_sleep(bool on){
+	pthread_t t;
+	atomic_store(&card_may_sleep, on);
+	if(!pthread_create(&t, NULL, card_write, NULL)){pthread_detach(t);}
 }
 
 static uint32_t timeout_ms(const char *name, unsigned seconds){
@@ -99,13 +138,39 @@ static void sync_brightness(struct power *p){
 	if(v>0){p->brightness=p->screen_value=v;}
 }
 
+static void release_arm(struct power *p){
+	const char *env=getenv("YAMASHELL_RELEASE_MS");
+	int ms=env ? atoi(env) : read_value("/sys/module/videocore/parameters/off_ms")>0 ? RELEASE_MS : 0;
+	p->parked=0;
+	if(p->release && ms>0){wl_event_source_timer_update(p->release, ms);}
+}
+
+static int release_fire(void *data){
+	struct power *p=data;
+	if(!p->asleep || p->server->gl_lost){return 0;}
+	if(!p->parked && !ui_park(p->server)){return 0;}
+	/* the clients need a moment to let their buffers go */
+	if(p->parked && renderer_release(p->server)){fprintf(stderr, "yamashell: renderer released\n");return 0;}
+	if(p->parked++<5){wl_event_source_timer_update(p->release, PARK_WAIT_MS);}
+	return 0;
+}
+
+void power_rendering(struct server *s){if(power_asleep(s)){release_arm(s->power);}}
+
 static void wake(struct power *p){
 	bool was_asleep=p->asleep;
 	p->activity=milliseconds();
 	if(p->near && !p->asleep && !p->aod){arm(p);return;}
 	p->dimmed=false;
+	if(was_asleep){
+		p->asleep=false;slider_poll(50);card_sleep(false);
+		if(p->release){wl_event_source_timer_update(p->release, 0);}
+		if(p->server->gl_lost){
+			for(int i=0;i<2 && renderer_frame(p->server);i++){}
+			glFinish();
+		}
+	}
 	write_value(p->screen, p->brightness, &p->screen_value);
-	p->asleep=false;
 	if(p->aod){p->aod=false;ui_aod(p->server,false);}
 	if(was_asleep){fprintf(stderr, "yamashell: screen awake\n");schedule_repaint(p->server, true);}
 	arm(p);
@@ -135,14 +200,14 @@ void power_sleep(struct server *s){
 	p->asleep=true;
 	if(s->repaint_pending){wl_event_source_timer_update(s->repaint, 0);s->repaint_pending=false;}
 	fprintf(stderr, "yamashell: screen asleep\n");
-	arm(p);
+	arm(p);release_arm(p);slider_poll(100);card_sleep(true);
 }
 
 static int tick(void *data){
 	struct power *p=data;
 	struct server *s=p->server;
 	uint32_t now=milliseconds(), elapsed=now-p->activity;
-	if(s->npressed || s->ntouches || p->touch_mask){p->activity=now;elapsed=0;}
+	if(s->npressed || s->ntouches || p->touch_mask || (p->inhibitors && !p->asleep && !p->aod)){p->activity=now;elapsed=0;}
 	sync_brightness(p);
 	bool idle=!p->asleep && !p->aod && !p->near;
 	uint32_t off=off_ms(p);
@@ -159,6 +224,14 @@ static int hold_fire(void *data){
 	haptics_play(HAPTIC_HEAVY);
 	ui_power_menu(p->server, true);
 	return 0;
+}
+
+void power_inhibit(struct server *s, bool on){
+	struct power *p=s->power;
+	if(!p){return;}
+	p->inhibitors+=on ? 1 : -1;
+	if(p->asleep || p->aod){return;}
+	if(p->dimmed){wake(p);}else{p->activity=milliseconds();arm(p);}
 }
 
 void power_proximity(struct server *s, bool near){
@@ -260,8 +333,10 @@ void power_init(struct server *s){
 	p->activity=p->key_activity=milliseconds();
 	p->timer=wl_event_loop_add_timer(s->loop, tick, p);
 	p->hold=wl_event_loop_add_timer(s->loop, hold_fire, p);
+	p->release=wl_event_loop_add_timer(s->loop, release_fire, p);
 	if(!p->timer || !p->hold){
 		if(p->timer){wl_event_source_remove(p->timer);}
+		if(p->release){wl_event_source_remove(p->release);}
 		free(p);return;
 	}
 	s->power=p;
@@ -282,6 +357,7 @@ void power_finish(struct server *s){
 	struct power *p=s->power;
 	if(!p){return;}
 	wl_event_source_remove(p->timer);wl_event_source_remove(p->hold);
+	if(p->release){wl_event_source_remove(p->release);}
 	write_value(p->screen, p->brightness, &p->screen_value);
 	write_value(p->keyboard, 0, &p->key_value);
 	s->power=NULL;

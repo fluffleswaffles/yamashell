@@ -8,7 +8,6 @@
 #include <unistd.h>
 #include "alarms.h"
 #include "config.h"
-#include "i18n.h"
 
 static bool alarms_path(char *path,size_t n){
 	if(!config_dir(path,n)){return false;}
@@ -70,19 +69,6 @@ time_t alarm_next(const struct alarm *alarm,time_t after){
 		if(!alarm->days || alarm->days&1<<(tm.tm_wday+6)%7){return t;}
 	}
 	return 0;
-}
-
-void alarm_days(int days,char *out,size_t n){
-	if(!days){snprintf(out,n,_("Once"));return;}
-	if(days==127){snprintf(out,n,_("Every day"));return;}
-	if(days==31){snprintf(out,n,_("Mon–Fri"));return;}
-	if(days==96){snprintf(out,n,_("Weekends"));return;}
-	*out=0;
-	for(int i=0;i<7;i++){
-		if(!(days&1<<i)){continue;}
-		size_t len=strlen(out);
-		snprintf(out+len,n-len,"%s%s",len ? ", " : "",i18n_weekday((i+1)%7,true));
-	}
 }
 
 time_t alarms_next(const struct alarms *a,time_t after){

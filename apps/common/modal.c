@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* modal: the app dims, a card springs up with a title, text and up to three buttons.
  * while it is open it takes every key and touch: left / right pick a button, OK presses it,
- * end or a tap beside the card cancels. modal_entry adds a masked field (PINs, passwords)
+ * end or a tap beside the card cancels. modal_entry adds a field (PINs, passwords, a name)
  * and can keep the card up across steps */
 #include <stdio.h>
 #include <string.h>
@@ -23,8 +23,8 @@ static struct{
 	void (*done)(int);
 	bool (*entry_done)(int,const char *);
 	struct spring show,press,swap,shake;
-	bool open,keys,outside,entry,numeric;
-	char value[64],error[96];int max;
+	bool open,keys,outside,entry,numeric,dial,plain;
+	char value[256],error[96];int max;
 	double tx,ty,dx,dy;
 }m;
 
@@ -70,8 +70,8 @@ void modal(const char *title,const char *body,const char *const *buttons,int n,v
 	open(title,body,buttons,n);
 }
 
-void modal_entry(const char *title,const char *body,const char *const *buttons,int n,bool numeric,int max,bool (*done)(int,const char *)){
-	m.entry=true;m.entry_done=done;m.done=NULL;m.numeric=numeric;
+void modal_entry(const char *title,const char *body,const char *const *buttons,int n,unsigned flags,int max,bool (*done)(int,const char *)){
+	m.entry=true;m.entry_done=done;m.done=NULL;m.numeric=flags&(MODAL_DIGITS|MODAL_DIAL);m.dial=flags&MODAL_DIAL;m.plain=flags&MODAL_PLAIN;
 	m.max=max<1 ? 1 : max>(int)sizeof(m.value)-1 ? (int)sizeof(m.value)-1 : max;
 	open(title,body,buttons,n);
 	m.focus=n-1;
@@ -105,7 +105,7 @@ void modal_text(const char *value){
 	size_t n=strlen(m.value),len=strlen(value),count=0;
 	for(const char *p=m.value;*p;p++){if(((unsigned char)*p&0xc0)!=0x80){count++;}}
 	if(!len || (unsigned char)value[0]<0x20 || count>=(size_t)m.max || n+len>=sizeof(m.value)){return;}
-	if(m.numeric && (len!=1 || value[0]<'0' || value[0]>'9')){return;}
+	if(m.numeric && (len!=1 || !strchr(m.dial ? "0123456789+*#" : "0123456789",value[0]))){return;}
 	memcpy(m.value+n,value,len+1);m.error[0]=0;
 	app_redraw();
 }
@@ -133,7 +133,14 @@ void modal_draw(void){
 		ry_field(x+PAD,fy,fw,FIELD_H,true,m.error[0],s);
 		int n=0;
 		for(const char *p=m.value;*p;p++){if(((unsigned char)*p&0xc0)!=0x80){n++;}}
-		ry_mask(sx+14,fy+FIELD_H/2,n,fw,app_modal_caret(),s);
+		if(m.plain){
+			float clip[4],tw=ry_text(F_TEXT,0,0,m.value,16,C_WHITE,0,0),tx=sx+14-fmaxf(0,tw-(fw-30));
+			ry_clip_save(clip);ry_clip_in(x+PAD+10,fy,x+PAD+fw-10,fy+FIELD_H);
+			ry_text(F_TEXT,tx,fy+28,m.value,16,C_WHITE,s,0);
+			if(app_modal_caret()){ry_caret(tx+tw+1,fy+FIELD_H/2-12,24,s);}
+			ry_clip_restore(clip);
+		}
+		else{ry_mask(sx+14,fy+FIELD_H/2,n,fw,app_modal_caret(),s);}
 		if(!n){ry_text(F_TEXT,x+PAD+22,fy+28,m.numeric ? _("Digits") : _("Type here"),16,C_WHITE,.35f*c,0);}
 		if(m.error[0]){ry_label_tint(RY_T_SUB,x+PAD,fy+FIELD_H+22,fw,m.error,0,C_ERROR,s);}
 		keyboard_draw(m.numeric);

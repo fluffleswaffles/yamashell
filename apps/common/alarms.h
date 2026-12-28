@@ -22,8 +22,6 @@ bool alarms_load(struct alarms *a);
 bool alarms_save(const struct alarms *a);
 /* the first ring strictly after the time after, in local time */
 time_t alarm_next(const struct alarm *alarm,time_t after);
-/* "Mon-Fri", "Every day", "Once", "Mon, Wed" */
-void alarm_days(int days,char *out,size_t n);
 /* the next enabled alarm or the snooze, 0 when none */
 time_t alarms_next(const struct alarms *a,time_t after);
 

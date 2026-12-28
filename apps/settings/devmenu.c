@@ -2,13 +2,13 @@
 /* settings' developer menu */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#include "app.h"
 #include "sensors.h"
-#include "i18n.h"
+#include "libryui.h"
 #include "devmenu.h"
 
 #define POLL_MS 60
@@ -21,6 +21,8 @@
 #define PANEL 82
 #define TILT 220
 #define LEFT 228
+#define TEXT ryui_color(RYUI_NORMAL)
+#define ACCENT ryui_color(RYUI_PRIMARY)
 
 struct reading{bool ok[S_COUNT],over[S_COUNT];float v[S_COUNT][3];};
 static struct reading got;
@@ -43,7 +45,7 @@ static void *reader(void *arg){
 	bool held=false;
 	(void)arg;
 	while(running){
-		bool shown=app_ms()-drawn<STALE_MS;
+		bool shown=ryui_ms()-drawn<STALE_MS;
 		if(shown!=held){hold(shown);held=shown;}
 		if(held){
 			struct reading r={0};
@@ -60,7 +62,7 @@ void dev_open(void){
 	if(running){return;}
 	base=-1;got=(struct reading){0};
 	up[0]=up[1]=0;up[2]=1;
-	drawn=app_ms();running=true;
+	drawn=ryui_ms();running=true;
 	if(pthread_create(&thread,NULL,reader,NULL)){running=false;}
 }
 
@@ -70,7 +72,7 @@ void dev_close(void){
 
 bool dev_step(float dt){
 	if(!running){return false;}
-	if(app_focused()){drawn=app_ms();}
+	if(ryui_presence()!=RYUI_AWAY){drawn=ryui_ms();}
 	struct reading r;
 	pthread_mutex_lock(&lock);r=got;pthread_mutex_unlock(&lock);
 	if(r.ok[S_ACCEL]){
@@ -83,7 +85,7 @@ bool dev_step(float dt){
 	return true;
 }
 
-static void missing(float x,float y,float w,float h){ry_label_fit(RY_T_BODY,x+w/2,y+h/2+12,w-16,_("Not found"),1,.67f);}
+static void missing(float x,float y,float w,float h){ryui_paint_text(x+w/2,y+h/2+12,w-16,_("Not found"),RYUI_MEDIUM,1,TEXT,.5f);}
 
 static float dot3(const float *a,const float *b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 
@@ -104,7 +106,7 @@ static void draw_box(float cx,float cy,float size){
 		corner[i][0]=i&1 ? half[0] : -half[0];corner[i][1]=i&2 ? half[1] : -half[1];corner[i][2]=i&4 ? half[2] : -half[2];
 	}
 	static const int edges[12][2]={{0,1},{2,3},{0,2},{1,3},{4,5},{6,7},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
-	float lines[16][2][3];int nl=0;
+	float lines[16][2][3];int nl=0;uint32_t accent=ACCENT;
 	for(int e=0;e<12;e++){memcpy(lines[nl][0],corner[edges[e][0]],sizeof(float)*3);memcpy(lines[nl][1],corner[edges[e][1]],sizeof(float)*3);nl++;}
 	float sx[4]={screen[0],screen[2],screen[2],screen[0]},sy[4]={screen[1],screen[1],screen[3],screen[3]};
 	for(int e=0;e<4;e++){
@@ -119,9 +121,9 @@ static void draw_box(float cx,float cy,float size){
 			for(int i=0;i<3;i++){p[i]=lines[l][0][i]+(lines[l][1][i]-lines[l][0][i])*f;}
 			float a=dot3(p,r),b=dot3(p,u),c=dot3(p,t);
 			float y=b*ce-c*se,depth=c*ce+b*se,k=4/(4-depth);
-			float px=cx+a*size*k,py=cy-y*size*k,rad=(front ? 2.6f : 2.f)*k,alpha=clampf(.55f+depth*.45f,.25f,1);
-			uint32_t col=glass ? C_ACCENT : front ? 0xdddddd : 0x9a9a9a;
-			ry_fill(px-rad,py-rad,2*rad,2*rad,rad,col,col,alpha);
+			float px=cx+a*size*k,py=cy-y*size*k,rad=(front ? 2.6f : 2.f)*k,alpha=fminf(fmaxf(.55f+depth*.45f,.25f),1);
+			uint32_t col=glass ? accent : front ? 0xdddddd : 0x9a9a9a;
+			ryui_paint_fill(px-rad,py-rad,2*rad,2*rad,rad,col,alpha);
 		}
 	}
 }
@@ -138,12 +140,12 @@ void dev_draw(float ox,float top,float w,float hh){
 	else{lw=w-2*PAD;h=hh-PAD-3*(PANEL+GAP);rx=x;rw=lw;ch=PANEL;ry=y+h+GAP;}
 
 	/* tilt: the box */
-	ry_panel(x,y,lw,h,0xe1c1,_("Accelerometer"),NULL,0);
+	ryui_paint_panel(x,y,lw,h,RYUI_I_ROTATION,_("Accelerometer"),NULL,0);
 	if(running && r.ok[S_ACCEL]){
 		const float *a=r.v[S_ACCEL];
 		draw_box(x+lw/2,y+h/2+4,56);
 		snprintf(buf,sizeof(buf),"%.1f  %.1f  %.1f m/s\xc2\xb2  \xc2\xb7  %.2f g",a[0],a[1],a[2],sqrtf(dot3(a,a))/G);
-		ry_label_fit(RY_T_CAPTION,x+lw/2,y+h-14,lw-16,buf,1,1);
+		ryui_paint_text(x+lw/2,y+h-14,lw-16,buf,RYUI_SMALL,1,TEXT,.6f);
 	}
 	else{missing(x,y,lw,h);}
 
@@ -151,38 +153,38 @@ void dev_draw(float ox,float top,float w,float hh){
 		int raw=(int)r.v[S_PROX][0];bool near=r.v[S_PROX][1]>0;
 		float bw=rw-28,bx=rx+14,by=ry+ch-12;
 		snprintf(buf,sizeof(buf),"%d",raw);
-		ry_panel(rx,ry,rw,ch,0xe8f4,_("Proximity"),buf,0);
+		ryui_paint_panel(rx,ry,rw,ch,RYUI_I_PROXIMITY,_("Proximity"),buf,0);
 		int s=raw-(base<0 ? 0 : base);
 		if(s<4){snprintf(buf,sizeof(buf),"> 10 cm");}
 		else{snprintf(buf,sizeof(buf),"\xe2\x89\x88 %.0f cm",fminf(10,sqrtf((PROX_FULL-(float)base)/s)));}
-		ry_label(RY_T_TAB,rx+rw-14,ry+46,buf,2,.9f);
-		ry_label_tint(RY_T_SMALL,rx+rw-14,ry+64,0,near ? _("Near") : _("Far"),2,near ? C_ACCENT : 0,1);
-		ry_meter(bx,by,bw,raw/255.f,base>0 ? base/255.f : -1,1);
+		ryui_paint_text(rx+rw-14,ry+46,0,buf,RYUI_MEDIUM,2,TEXT,.9f);
+		ryui_paint_text(rx+rw-14,ry+64,0,near ? _("Near") : _("Far"),RYUI_SMALL,2,near ? ACCENT : TEXT,near ? 1 : .55f);
+		ryui_paint_meter(bx,by,bw,raw/255.f,base>0 ? base/255.f : -1);
 	}
-	else{ry_panel(rx,ry,rw,ch,0xe8f4,_("Proximity"),NULL,0);missing(rx,ry,rw,ch);}
+	else{ryui_paint_panel(rx,ry,rw,ch,RYUI_I_PROXIMITY,_("Proximity"),NULL,0);missing(rx,ry,rw,ch);}
 
 	float ly=ry+ch+GAP;
 	if(running && r.ok[S_LIGHT]){
 		int lx=(int)r.v[S_LIGHT][0];
-		float g=clampf(log10f(lx+1.f)/log10f(LUX_WHITE+1),0,1);
+		float g=fminf(fmaxf(log10f(lx+1.f)/log10f(LUX_WHITE+1),0),1);
 		/* the panel is as bright as the light it measures */
 		snprintf(buf,sizeof(buf),"%d lux",lx);
-		ry_panel(rx,ly,rw,ch,0xe430,_("Light"),buf,(uint32_t)lroundf(fmaxf(g,.01f)*255)*0x010101);
+		ryui_paint_panel(rx,ly,rw,ch,RYUI_I_LIGHT,_("Light"),buf,(uint32_t)lroundf(fmaxf(g,.01f)*255)*0x010101);
 	}
-	else{ry_panel(rx,ly,rw,ch,0xe430,_("Light"),NULL,0);missing(rx,ly,rw,ch);}
+	else{ryui_paint_panel(rx,ly,rw,ch,RYUI_I_LIGHT,_("Light"),NULL,0);missing(rx,ly,rw,ch);}
 
 	float my=ly+ch+GAP;
-	ry_panel(rx,my,rw,ch,0xe87a,_("Magnetometer"),NULL,0);
+	ryui_paint_panel(rx,my,rw,ch,RYUI_I_COMPASS,_("Magnetometer"),NULL,0);
 	if(running && r.ok[S_MAGN]){
 		const float *m=r.v[S_MAGN];
 		snprintf(buf,sizeof(buf),"%.0f  %.0f  %.0f",m[0],m[1],m[2]);
-		ry_label_fit(RY_T_BUTTON,rx+14,my+54,rw-28,buf,0,1);
+		ryui_paint_text(rx+14,my+54,rw-28,buf,RYUI_MEDIUM,0,TEXT,1);
 		snprintf(buf,sizeof(buf),_("|B| %.0f \xc2\xb5T, not calibrated"),sqrtf(dot3(m,m)));
-		ry_label_fit(RY_T_SMALL,rx+14,my+74,rw-28,buf,0,1.1f);
+		ryui_paint_text(rx+14,my+74,rw-28,buf,RYUI_SMALL,0,TEXT,.6f);
 	}
 	else if(running && r.over[S_MAGN]){
-		ry_label_tint(RY_T_BUTTON,rx+14,my+54,rw-28,_("Overloaded"),0,C_ERROR,1);
-		ry_label_fit(RY_T_SMALL,rx+14,my+74,rw-28,_("Too strong a field, a magnet nearby?"),0,1.1f);
+		ryui_paint_text(rx+14,my+54,rw-28,_("Overloaded"),RYUI_MEDIUM,0,ryui_color(RYUI_DANGER),1);
+		ryui_paint_text(rx+14,my+74,rw-28,_("Too strong a field, a magnet nearby?"),RYUI_SMALL,0,TEXT,.6f);
 	}
 	else{missing(rx,my,rw,ch);}
 }

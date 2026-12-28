@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Gallery
+Exec=yamashell-gallery
+Icon=yamashell-gallery
+Categories=Graphics;Viewer;
+X-GNOME-Gettext-Domain=yamashell

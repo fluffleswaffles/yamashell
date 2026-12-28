@@ -16,6 +16,7 @@
 #define BAR 64
 #define GAP 12
 #define STRIP 96
+#define OVER 64
 #define TABS_H 48
 #define CELL 34
 #define LONG_MS 450
@@ -34,7 +35,7 @@ struct ryui_node{
 	char *title,*sub,*line2,*alt,*alts[16];
 	uint32_t icon,swatch,swatch2,tint;
 	const unsigned char *px;
-	bool on,dim,off,failed,big,seen,metered,stretch,autofocus,compact,spare,follow,bare,laid,scrolls,crowded,wrap,centre;
+	bool on,dim,off,failed,big,seen,metered,stretch,autofocus,compact,spare,follow,bare,laid,scrolls,crowded,wrap,centre,shutter,video,armed,busy,full,over;
 	float x,y,w,h,size,meter,cx,cy,bx,by,bw,fh,r0,r1,bar_h,bar_max,bar_gap;
 	ryui_fn fn,sfn;void *data,*sdata;
 	/* level, switch, dial: the value shown; thumb: pick in anim, fade in shown */
@@ -43,7 +44,6 @@ struct ryui_node{
 	struct field field;bool (*accept)(const char *);char *keep;
 	void (*draw)(float x,float y,float w,float h);
 	bool (*touch)(int state,double x,double y);
-	void (*tool)(float cx,float cy,float r,float press,float a);
 	/* a page */
 	ryui_fn build,closed;void *build_data,*closed_data;
 	bool (*step)(float dt);
@@ -60,6 +60,21 @@ static double down_x,down_y,last_x,last_y,vel;
 static uint32_t down_ms,moved_ms;
 static float wheel_from;
 static char typed[8];
+
+/* Material Icons codepoints */
+static const uint16_t glyphs[]={
+	[RYUI_I_ADD]=0xe145,[RYUI_I_ALARM]=0xe855,[RYUI_I_APPS]=0xe5c3,[RYUI_I_BACKSPACE]=0xe14a,[RYUI_I_BATTERY]=0xe1a4,[RYUI_I_BATTERY_CHARGING]=0xe1a3,[RYUI_I_BLUETOOTH]=0xe1a7,[RYUI_I_BRIGHTNESS]=0xe1ac,
+	[RYUI_I_CALL]=0xe0b0,[RYUI_I_CALL_END]=0xe0b1,[RYUI_I_CAMERA]=0xe412,[RYUI_I_CHAT]=0xe0b7,[RYUI_I_CHECK]=0xe5ca,[RYUI_I_CLOSE]=0xe5cd,[RYUI_I_CODE]=0xe86f,[RYUI_I_COMPOSE]=0xe150,
+	[RYUI_I_CONTACTS]=0xe0ba,[RYUI_I_DELETE]=0xe872,[RYUI_I_DEVELOPER]=0xe868,[RYUI_I_DIALPAD]=0xe0bc,[RYUI_I_DISK]=0xe1c2,[RYUI_I_DONE]=0xe877,[RYUI_I_DOWN]=0xe5cf,[RYUI_I_ERROR]=0xe001,
+	[RYUI_I_FILE]=0xe873,[RYUI_I_FLASH]=0xe3e7,[RYUI_I_FLASH_OFF]=0xe3e6,[RYUI_I_FOLDER]=0xe2c7,[RYUI_I_GRAPHICS]=0xe30d,[RYUI_I_HISTORY]=0xe889,[RYUI_I_INFO]=0xe88e,[RYUI_I_KEYBOARD]=0xe312,
+	[RYUI_I_LANGUAGE]=0xe894,[RYUI_I_LAP]=0xe55f,[RYUI_I_LOCK]=0xe897,[RYUI_I_MEMORY]=0xe1af,[RYUI_I_MORE]=0xe5d3,[RYUI_I_NIGHT]=0xef44,[RYUI_I_NOTIFICATIONS]=0xe7f4,[RYUI_I_OPEN]=0xe89e,
+	[RYUI_I_PALETTE]=0xe40a,[RYUI_I_PARENT]=0xe5d8,[RYUI_I_PAUSE]=0xe034,[RYUI_I_PENDING]=0xe8b5,[RYUI_I_PERSON]=0xe7fd,[RYUI_I_PERSON_ADD]=0xe7fe,[RYUI_I_PLAY]=0xe037,[RYUI_I_PROCESSOR]=0xe322,
+	[RYUI_I_RECORD]=0xe061,[RYUI_I_RESET]=0xe042,[RYUI_I_RINGTONE]=0xe0d1,[RYUI_I_SAVE]=0xe161,[RYUI_I_SECURITY]=0xe32a,[RYUI_I_SEND]=0xe163,[RYUI_I_SIM]=0xe32b,[RYUI_I_STOP]=0xe047,
+	[RYUI_I_STOPWATCH]=0xe01b,[RYUI_I_STORAGE]=0xe1db,[RYUI_I_SWAP]=0xe8d4,[RYUI_I_SWITCH_CAMERA]=0xe41e,[RYUI_I_SYSTEM]=0xe875,[RYUI_I_TIMER]=0xe425,[RYUI_I_TORCH]=0xe25f,[RYUI_I_UP]=0xe5ce,
+	[RYUI_I_VIBRATION]=0xe62d,[RYUI_I_VIDEO]=0xe04b,[RYUI_I_VOLUME]=0xe050,[RYUI_I_WALLPAPER]=0xe1bc,[RYUI_I_WIFI]=0xe63e,[RYUI_I_FONT]=0xe167,
+	[RYUI_I_ROTATION]=0xe1c1,[RYUI_I_PROXIMITY]=0xe8f4,[RYUI_I_LIGHT]=0xe430,[RYUI_I_COMPASS]=0xe87a,[RYUI_I_ZOOM]=0xe8ff,
+};
+uint32_t ryui_glyph(int icon){return icon>0 && icon<(int)(sizeof(glyphs)/sizeof(*glyphs)) ? glyphs[icon] : 0;}
 
 static char *copy(const char *s){return s ? strdup(s) : NULL;}
 
@@ -124,7 +139,7 @@ static int chain_index(ryui_node *v,ryui_node *n){
 static bool editing(ryui_node *v){return v && v->fnode && v->fnode->kind==N_FIELD;}
 /* a pad beside the field types for it */
 static bool keyboard_up(ryui_node *p){ryui_node *v=view(p);return editing(v) && keyboard_height()>0 && !find(v,is_pad);}
-static bool numeric_input(const ryui_node *f){return f->input==RYUI_NUMBER || f->input==RYUI_PHONE;}
+static bool numeric_input(const ryui_node *f){return f->input==RYUI_NUMBER || f->input==RYUI_PHONE || f->input==RYUI_PIN;}
 
 /* pages */
 ryui_node *ryui_page(const char *title,bool big){ryui_node *p=add(NULL,N_PAGE);p->title=copy(title);p->big=big;return p;}
@@ -134,7 +149,7 @@ void ryui_page_poll(ryui_node *p,uint32_t ms){p->poll=ms;p->polled=app_ms();}
 void ryui_page_step(ryui_node *p,bool (*step)(float dt)){p->step=step;}
 void ryui_page_bare(ryui_node *p){p->bare=true;}
 ryui_node *ryui_page_action(ryui_node *p,int icon,const char *label,int role){
-	ryui_node *n=add(NULL,N_BUTTON);n->parent=p;n->icon=(uint32_t)icon;n->title=copy(label);n->v=role;
+	ryui_node *n=add(NULL,N_BUTTON);n->parent=p;n->icon=ryui_glyph(icon);n->title=copy(label);n->v=role;
 	if(p->action){release(p->action);}
 	p->action=n;
 	return n;
@@ -142,9 +157,9 @@ ryui_node *ryui_page_action(ryui_node *p,int icon,const char *label,int role){
 ryui_node *ryui_top(void){return depth ? stack[depth-1] : NULL;}
 ryui_node *ryui_parent(ryui_node *n){return n->parent;}
 
-ryui_node *ryui_tab(ryui_node *p,int cp,const char *name){
+ryui_node *ryui_tab(ryui_node *p,int icon,const char *name){
 	if(p->npanes==PANES){abort();}
-	ryui_node *n=add(p,N_PANE);n->icon=(uint32_t)cp;n->title=copy(name);p->npanes++;
+	ryui_node *n=add(p,N_PANE);n->icon=ryui_glyph(icon);n->title=copy(name);p->npanes++;
 	return n;
 }
 int ryui_tab_index(ryui_node *p){return p->tab;}
@@ -311,7 +326,7 @@ void ryui_focus(ryui_node *n){
 
 /* nodes */
 ryui_node *ryui_row(ryui_node *v,const char *title,const char *sub){ryui_node *n=add(v,N_ROW);n->title=copy(title);n->sub=copy(sub);return n;}
-void ryui_icon(ryui_node *n,int icon){n->icon=(uint32_t)icon;}
+void ryui_icon(ryui_node *n,int icon){n->icon=ryui_glyph(icon);}
 void ryui_bitmap(ryui_node *n,const unsigned char *rgba){n->px=rgba;n->pw=n->ph=ryui_picture_px(RYUI_MEDIUM);}
 void ryui_swatch(ryui_node *n,uint32_t top,uint32_t bottom){n->swatch=top;n->swatch2=bottom;}
 void ryui_check(ryui_node *n,bool on){n->tail=TAIL_CHECK;n->on=on;}
@@ -330,15 +345,18 @@ ryui_node *ryui_label(ryui_node *v,const char *text){ryui_node *n=add(v,N_LABEL)
 void ryui_center(ryui_node *n){n->centre=true;}
 static int label_style(const ryui_node *n){return n->sz==RYUI_SMALL ? RY_T_CAPTION : n->sz==RYUI_LARGE ? RY_T_CARD : RY_T_BODY;}
 
-const char *ryui_tr(const char *text){return i18n(text);}
-const char *ryui_tr_n(const char *one,const char *many,unsigned long n){return i18n_n(one,many,n);}
+static char *domain;
+void ryui_translations(const char *name,const char *dir){free(domain);domain=copy(name);i18n_bind(name,dir);}
+bool ryui_translated(void){return domain;}
+const char *ryui_tr(const char *text){return domain ? i18n_domain(domain,text) : i18n(text);}
+const char *ryui_tr_n(const char *one,const char *many,unsigned long n){return domain ? i18n_domain_n(domain,one,many,n) : i18n_n(one,many,n);}
 const char *ryui_weekday(int wday,bool short_name){return i18n_weekday(wday,short_name);}
 const char *ryui_month(int mon){return i18n_month(mon);}
 const char *ryui_month_short(int mon){return i18n_month_short(mon);}
 ryui_node *ryui_space(ryui_node *v){ryui_node *n=add(v,N_GAP);n->size=20;return n;}
 
 ryui_node *ryui_level(ryui_node *v,int icon,const char *title,int val){
-	ryui_node *n=add(v,N_LEVEL);n->icon=(uint32_t)icon;n->title=copy(title);n->v=val;
+	ryui_node *n=add(v,N_LEVEL);n->icon=ryui_glyph(icon);n->title=copy(title);n->v=val;
 	n->shown=(struct spring){val<0 ? 0 : val,0,val<0 ? 0 : val};
 	return n;
 }
@@ -347,10 +365,13 @@ void ryui_level_set(ryui_node *n,int val){n->v=val;n->shown.to=val<0 ? 0 : val;}
 
 static float hero_size(int size){return size==RYUI_LARGE ? 150 : 72;}
 int ryui_picture_px(int size){return PX(size==RYUI_MEDIUM ? RY_TILE : hero_size(size));}
-void ryui_caps(struct ryui_caps *c){*c=(struct ryui_caps){app_w,app_h,app_h>app_w,app_touchscreen(),app_hardware_keyboard(),true};}
+void ryui_caps(struct ryui_caps *c){
+	struct ryui_caps now={c->size,app_w,app_h,app_scale,app_h>app_w,app_touchscreen(),app_hardware_keyboard(),true,true};
+	memcpy(c,&now,c->size<sizeof(now) ? c->size : sizeof(now));
+}
 
 ryui_node *ryui_hero(ryui_node *v,int size,const unsigned char *rgba,int icon,const char *title,const char *line1,const char *line2){
-	ryui_node *n=add(v,N_HERO);n->size=hero_size(size);n->px=rgba;n->pw=ryui_picture_px(size);n->icon=(uint32_t)icon;n->title=copy(title);n->sub=copy(line1);n->line2=copy(line2);
+	ryui_node *n=add(v,N_HERO);n->size=hero_size(size);n->px=rgba;n->pw=ryui_picture_px(size);n->icon=ryui_glyph(icon);n->title=copy(title);n->sub=copy(line1);n->line2=copy(line2);
 	return n;
 }
 
@@ -359,7 +380,7 @@ void ryui_bar(ryui_node *bar,int kind){
 	static const float sizes[][3]={[RYUI_FILL]={RY_BUTTON,0,16},[RYUI_CENTER]={RY_BUTTON,-120,16},[RYUI_CHIPS]={36,-36,6},[RYUI_MAIN]={46,3*RY_KEY_W+20,10}};
 	bar->bar_h=sizes[kind][0];bar->bar_max=sizes[kind][1];bar->bar_gap=sizes[kind][2];
 }
-ryui_node *ryui_button(ryui_node *parent,int icon,const char *label,int role){ryui_node *n=add(parent,N_BUTTON);n->icon=(uint32_t)icon;n->title=copy(label);n->v=role;return n;}
+ryui_node *ryui_button(ryui_node *parent,int icon,const char *label,int role){ryui_node *n=add(parent,N_BUTTON);n->icon=ryui_glyph(icon);n->title=copy(label);n->v=role;return n;}
 void ryui_compact(ryui_node *n){n->compact=true;}
 void ryui_alt(ryui_node *n,const char *label){free(n->alt);n->alt=copy(label);}
 
@@ -369,9 +390,29 @@ ryui_node *ryui_thumb(ryui_node *grid,const unsigned char *rgb,int pw,int ph,boo
 	n->anim.to=picked ? 1 : 0;n->shown.to=rgb ? 1 : 0;
 	return n;
 }
-static float thumb_w(const ryui_node *grid){return (app_w-32-(grid->cols-1)*GAP)/(float)grid->cols;}
-void ryui_thumb_size(ryui_node *grid,int *pw,int *ph){float w=thumb_w(grid);*pw=PX(w);*ph=PX(w*app_h/app_w);}
+void ryui_grid_full(ryui_node *grid){grid->full=true;}
+void ryui_thumb_label(ryui_node *n,int icon,const char *text){n->icon=ryui_glyph(icon);free(n->sub);n->sub=copy(text);}
+static float grid_gap(const ryui_node *grid){return grid->full ? 3 : GAP;}
+static float thumb_w(const ryui_node *grid){return (app_w-(grid->full ? 0 : 32)-(grid->cols-1)*grid_gap(grid))/(float)grid->cols;}
+static float thumb_h(const ryui_node *grid){return grid->full ? thumb_w(grid) : thumb_w(grid)*app_h/app_w;}
+void ryui_thumb_size(ryui_node *grid,int *pw,int *ph){*pw=PX(thumb_w(grid));*ph=PX(thumb_h(grid));}
 bool ryui_visible(ryui_node *n){return n->seen;}
+/* a row up or down, into the next grid at about the same column */
+static int thumb_next(ryui_node **c,int m,int i,int d){
+	ryui_node *g=c[i]->parent;int a=i,b=i,cols=g->cols;
+	while(a>0 && c[a-1]->parent==g){a--;}
+	while(b+1<m && c[b+1]->parent==g){b++;}
+	int col=(i-a)%cols,row=(i-a)/cols,last=(b-a)/cols;
+	if(d>0 && row<last){return i+cols<b ? i+cols : b;}
+	if(d<0 && row>0){return i-cols;}
+	int j=d>0 ? b+1 : a-1;
+	if(j<0 || j>=m || c[j]->kind!=N_THUMB){return j;}
+	int lo=j,hi=j;
+	while(lo>0 && c[lo-1]->parent==c[j]->parent){lo--;}
+	while(hi+1<m && c[hi+1]->parent==c[j]->parent){hi++;}
+	if(d<0){lo+=(hi-lo)/c[j]->parent->cols*c[j]->parent->cols;}
+	return lo+col<hi ? lo+col : hi;
+}
 
 ryui_node *ryui_wheels(ryui_node *v,const char *sep,unsigned flags){ryui_node *n=add(v,N_WHEELS);n->title=copy(sep);n->flags=flags;n->stretch=true;return n;}
 ryui_node *ryui_wheel(ryui_node *wheels,int count,int val,const char *unit){
@@ -395,7 +436,7 @@ ryui_node *ryui_pad(ryui_node *v,const char *keys_,const char *const *alts){
 }
 const char *ryui_typed(ryui_node *pad){(void)pad;return typed;}
 ryui_node *ryui_bubble(ryui_node *v,const char *text,const char *status,int icon,bool outgoing){
-	ryui_node *n=add(v,N_BUBBLE);n->title=copy(text);n->sub=copy(status);n->icon=(uint32_t)icon;n->on=outgoing;
+	ryui_node *n=add(v,N_BUBBLE);n->title=copy(text);n->sub=copy(status);n->icon=ryui_glyph(icon);n->on=outgoing;
 	return n;
 }
 
@@ -416,12 +457,13 @@ void ryui_erase(ryui_node *f){field_end(&f->field);field_key(&f->field,KEY_BACKS
 
 ryui_node *ryui_canvas(ryui_node *v,float h,void (*draw)(float x,float y,float w,float h)){ryui_node *n=add(v,N_CANVAS);n->size=fabsf(h);n->stretch=h<0;n->draw=draw;return n;}
 void ryui_canvas_touch(ryui_node *n,bool (*touch)(int state,double x,double y)){n->touch=touch;}
-ryui_node *ryui_empty(ryui_node *v,int icon,const char *label){ryui_node *n=add(v,N_EMPTY);n->icon=(uint32_t)icon;n->title=copy(label);n->stretch=true;return n;}
+ryui_node *ryui_empty(ryui_node *v,int icon,const char *label){ryui_node *n=add(v,N_EMPTY);n->icon=ryui_glyph(icon);n->title=copy(label);n->stretch=true;return n;}
 
 ryui_node *ryui_tools(ryui_node *p){return add(p,N_TOOLS);}
-ryui_node *ryui_tool(ryui_node *t,int icon,const char *label,bool lit){ryui_node *n=add(t,N_TOOL);n->icon=(uint32_t)icon;n->title=copy(label);n->on=lit;return n;}
+ryui_node *ryui_tool(ryui_node *t,int icon,const char *label,bool lit){ryui_node *n=add(t,N_TOOL);n->icon=ryui_glyph(icon);n->title=copy(label);n->on=lit;return n;}
 void ryui_spare(ryui_node *n){n->spare=true;}
-void ryui_tool_draw(ryui_node *n,void (*draw)(float cx,float cy,float r,float press,float a)){n->tool=draw;}
+float ryui_tools_over(ryui_node *t){t->over=true;t->shown.to=1;return OVER;}
+void ryui_shutter(ryui_node *n,bool video,bool on,bool busy){n->shutter=true;n->video=video;n->armed=on;n->busy=busy;}
 
 void ryui_on(ryui_node *n,ryui_fn fn,void *data){n->fn=fn;n->data=data;}
 void ryui_disable(ryui_node *n){n->off=true;}
@@ -459,7 +501,7 @@ static float natural(ryui_node *n,float w,bool first){
 	float g=clampf(n->grow.x,0,1);
 	switch(n->kind){
 	case N_ROW:return row_h(n,w)*g;
-	case N_SECTION:return (first ? 0 : 20)+18;
+	case N_SECTION:return (first ? (n->parent && n->parent->kind==N_PANE ? 12 : 0) : 20)+18;
 	case N_NOTE:return 9+ry_paragraph_height(RY_T_SUB,w-40,n->title);
 	case N_HINT:return 30;
 	case N_LABEL:return 10+ry_paragraph_height(label_style(n),w-40,n->title);
@@ -469,7 +511,7 @@ static float natural(ryui_node *n,float w,bool first){
 	case N_FIELD:return (n->title ? 44 : 8)+n->fh+(n->title ? 10 : 8);
 	case N_EMPTY:return 140;
 	case N_BUTTONS:return n->bar_h+20;
-	case N_GRID:return (n->nkids+n->cols-1)/n->cols*(thumb_w(n)*app_h/app_w+GAP)+4;
+	case N_GRID:return (n->nkids+n->cols-1)/n->cols*(thumb_h(n)+grid_gap(n))+4;
 	case N_WHEELS:return (app_h>=314 ? 5 : 3)*34+12;
 	case N_DIAL:return 160;
 	case N_DISPLAY:return display_size(n,w)+24;
@@ -530,8 +572,8 @@ static void place(ryui_node *n,float x,float y,float w,float h,bool sc){
 	case N_FIELD:place_field(n);break;
 	case N_PAD:ry_pad_place(&n->pad,x,y+4,x+w,y+h-4);break;
 	case N_GRID:{
-		float tw=thumb_w(n),th=tw*app_h/app_w;
-		for(int k=0;k<n->nkids;k++){ryui_node *t=n->kids[k];t->x=x+16+(k%n->cols)*(tw+GAP);t->y=y+(k/n->cols)*(th+GAP);t->w=tw;t->h=th;t->scrolls=sc;}
+		float tw=thumb_w(n),th=thumb_h(n),gap=grid_gap(n),in=n->full ? 0 : 16;
+		for(int k=0;k<n->nkids;k++){ryui_node *t=n->kids[k];t->x=x+in+(k%n->cols)*(tw+gap);t->y=y+(k/n->cols)*(th+gap);t->w=tw;t->h=th;t->scrolls=sc;}
 		break;
 	}
 	}
@@ -567,6 +609,15 @@ static void layout_view(ryui_node *v,float top,float clip,float bottom,float w){
 /* the tools along the short side: a more button for the spare ones when they do not fit, on a card over the view */
 static void place_tools(ryui_node *t,float w,float bottom){
 	bool wide=app_w>=app_h;int n=t->nkids,shown=0,spare=0;
+	if(t->over){
+		float each=fminf(84,(float)app_w/(n ? n : 1));
+		t->crowded=false;
+		for(int i=0;i<n;i++){
+			ryui_node *b=t->kids[i];float r=b->shutter ? 30 : 22;
+			b->cx=app_w/2.f+(i-(n-1)/2.f)*each;b->cy=app_h-OVER/2.f;b->size=r;b->x=b->cx-r;b->y=b->cy-r;b->w=b->h=2*r;
+		}
+		return;
+	}
 	t->crowded=n && (wide ? app_h : app_w)/(float)n<60;
 	ryui_node *vis[BAR];
 	for(int i=0;i<n && shown<BAR;i++){ryui_node *b=t->kids[i];if(t->crowded && b->spare){spare++;}else{vis[shown++]=b;}}
@@ -574,7 +625,7 @@ static void place_tools(ryui_node *t,float w,float bottom){
 	for(int i=0;i<count;i++){
 		float along=(i+.5f)*(wide ? app_h : app_w)/count,across=(wide ? app_w : app_h)-STRIP/2.f,cx=wide ? across : along,cy=wide ? along : across;
 		if(i==shown){t->cx=cx;t->cy=cy;continue;}
-		ryui_node *b=vis[i];float r=b->tool ? 30 : 22;
+		ryui_node *b=vis[i];float r=b->shutter ? 30 : 22;
 		b->cx=cx;b->cy=cy;b->size=r;b->x=cx-r;b->y=cy-r;b->w=b->h=2*r;
 	}
 	float pw=fminf(w-24,240),ph=spare*56+16;
@@ -590,7 +641,7 @@ static void place_tools(ryui_node *t,float w,float bottom){
 
 static void layout_page(ryui_node *p){
 	float w=app_w,bottom=app_h,top=content_top(p);ryui_node *t=tools_of(p);
-	if(t){if(app_w>=app_h){w=app_w-STRIP;}else{bottom=app_h-STRIP;}}
+	if(t && !t->over){if(app_w>=app_h){w=app_w-STRIP;}else{bottom=app_h-STRIP;}}
 	if(keyboard_up(p)){bottom=app_h-keyboard_height();}
 	for(int i=0;i<(p->npanes ? p->npanes : 1);i++){layout_view(p->npanes ? p->kids[i] : p,top,title_scrolls(p) ? 0 : top,bottom,w);}
 	if(t){place_tools(t,w,bottom);}
@@ -633,8 +684,8 @@ static void draw_wheels(ryui_node *v,ryui_node *n,float ox,float sy,float a){
 	for(int e=0;e<2;e++){
 		ryui_node *w=e ? last : first;float ax=ox+(e ? w->cx+w->size/2+10 : w->cx-w->size/2-46);
 		bool hot=w==pnode && press.x>.5f && v;
-		ry_button(ax,cy-40,36,36,RYUI_I_UP,NULL,B_TILE,hot && zone==Z_UP,false,a);
-		ry_button(ax,cy+4,36,36,RYUI_I_DOWN,NULL,B_TILE,hot && zone==Z_DOWN,false,a);
+		ry_button(ax,cy-40,36,36,ryui_glyph(RYUI_I_UP),NULL,B_TILE,hot && zone==Z_UP,false,a);
+		ry_button(ax,cy+4,36,36,ryui_glyph(RYUI_I_DOWN),NULL,B_TILE,hot && zone==Z_DOWN,false,a);
 	}
 }
 
@@ -670,13 +721,13 @@ static void draw_node(ryui_node *v,ryui_node *n,ryui_node *prev,float ox,float a
 	}
 	case N_HERO:ry_hero(x,y,n->w,n->size,n->px,n->pw,n->icon,n->title,n->sub,n->line2);break;
 	case N_BUTTON:draw_button(n,x,y,pressed,focus,a);break;
-	case N_THUMB:ry_thumb(x,y,n->w,n->h,n->px,n->pw,n->ph,n->shown.x,n->failed,n->anim.x,pressed,focus);break;
+	case N_THUMB:if(n->parent->full){ry_square(x,y,n->w,n->h,n->px,n->pw,n->ph,n->shown.x,n->failed,n->icon,n->sub,pressed,focus);break;}ry_thumb(x,y,n->w,n->h,n->px,n->pw,n->ph,n->shown.x,n->failed,n->anim.x,pressed,focus);break;
 	case N_FIELD:
 		if(n->title){
 			if(lined(prev)){ry_separator(x+20,y-1,x+n->w-16,1);}
 			ry_label_fit(RY_T_ROW,x+20,y+31,n->w-40,n->title,0,a);
 		}
-		if(n->input!=RYUI_PASSWORD){field_draw(&n->field,ox+n->bx,sy+n->by,n->bw,n->fh,n->fsize,n->sub ? n->sub : "",front && n==v->fnode,n->input==RYUI_MULTILINE);break;}
+		if(n->input!=RYUI_PASSWORD && n->input!=RYUI_PIN){field_draw(&n->field,ox+n->bx,sy+n->by,n->bw,n->fh,n->fsize,n->sub ? n->sub : "",front && n==v->fnode,n->input==RYUI_MULTILINE);break;}
 		{
 			/* a dot per character, the cursor among them */
 			char dots[256];unsigned k=0,at=0;const char *s=n->field.value;
@@ -718,13 +769,13 @@ static void draw_node(ryui_node *v,ryui_node *n,ryui_node *prev,float ox,float a
 static void draw_tools(ryui_node *t,float ox,bool front){
 	if(t->crowded && t->on){ry_veil(ox+t->x,t->y,t->w,t->h,8,.75f,.75f);ry_card(ox+t->bx,t->by,t->bw,t->fh,1);}
 	for(int i=0;i<t->nkids;i++){
-		ryui_node *b=t->kids[i];float p=front && b==pnode ? press.x : 0,a=b->dim ? RY_OFF : 1;
+		ryui_node *b=t->kids[i];float p=front && b==pnode ? press.x : 0,a=(b->dim ? RY_OFF : 1)*(t->over ? clampf(t->shown.x,0,1) : 1);
 		if(b->w<=0){continue;}
 		if(b->spare && t->crowded){ry_label_fit(RY_T_BUTTON,ox+b->cx+b->size+16,b->cy+6,t->bx+t->bw-b->cx-b->size-24,b->title,0,1);}
-		if(b->tool){b->tool(ox+b->cx,b->cy,b->size,p,a);}
+		if(b->shutter){ry_shutter(ox+b->cx,b->cy,b->size,b->video,b->armed,p,b->busy,app_ms()*.004f,b->icon,a);}
 		else{ry_round(ox+b->cx-b->size,b->cy-b->size,2*b->size,b->icon,b->on ? B_ACCENT : B_TILE,p>.5f,false,a);}
 	}
-	if(t->crowded){ry_round(ox+t->cx-22,t->cy-22,44,RYUI_I_MORE,t->on ? B_ACCENT : B_TILE,front && t==pnode && press.x>.5f,false,1);}
+	if(t->crowded){ry_round(ox+t->cx-22,t->cy-22,44,ryui_glyph(RYUI_I_MORE),t->on ? B_ACCENT : B_TILE,front && t==pnode && press.x>.5f,false,1);}
 }
 
 static void draw_view(ryui_node *p,ryui_node *v,float ox,bool front){
@@ -795,6 +846,7 @@ static bool step_nodes(ryui_node *n,float dt){
 		case N_ROW:if(k->tail==TAIL_SWITCH){m|=spring_step(&k->shown,dt,500);}break;
 		case N_THUMB:m|=spring_step(&k->anim,dt,500);m|=spring_step(&k->shown,dt,300);break;
 		case N_BUTTON:m|=spring_step(&k->fade,dt,300);break;
+		case N_TOOLS:m|=spring_step(&k->shown,dt,260);break;
 		case N_DIAL:m|=spring_step(&k->shown,dt,120);m|=ry_rolling(&k->roll);break;
 		case N_WHEEL:{
 			m|=ry_wheel_step(&k->wheel,dt,k==held && gesture==G_WHEEL);
@@ -1088,7 +1140,9 @@ void ryui_key(uint32_t key){
 		}
 		/* a form's field goes back to its text, a composer keeps it */
 		if(key==KEY_ESC){if(f->sfn){leave_field(v,true);ryui_back();}else{leave_field(v,false);}goto done;}
-		if(key!=KEY_UP && key!=KEY_DOWN && key!=KEY_TAB){if(field_key(&f->field,key)){dirty=true;}goto done;}
+		int to=p->tab+(key==KEY_RIGHT)-(key==KEY_LEFT);
+		if(to!=p->tab && !*f->field.value && to>=0 && to<p->npanes){ryui_tab_show(p,to);goto done;}
+		if(key!=KEY_UP && key!=KEY_DOWN && key!=KEY_TAB){if(!(f->off && (key==KEY_BACKSPACE || key==KEY_DELETE)) && field_key(&f->field,key)){dirty=true;}goto done;}
 	}
 	if((enter || key==KEY_SPACE) && (!f || f->kind==N_WHEEL) && v->dflt && focusable(v->dflt)){activate(v->dflt);goto done;}
 	if(f && f->kind==N_WHEEL){
@@ -1100,7 +1154,7 @@ void ryui_key(uint32_t key){
 		int d=key==KEY_UP ? -1 : 1,j=-1;
 		/* up from nothing reaches the header's action */
 		if(i<0){j=m && (d>0 || c[0]==p->action) ? 0 : -1;}
-		else if(f->kind==N_THUMB){j=i+d*f->parent->cols;}
+		else if(f->kind==N_THUMB){j=thumb_next(c,m,i,d);}
 		else if(row_of(f)){
 			/* out of a row of buttons or wheels, to the first one of the next row */
 			for(j=i;j>=0 && j<m && c[j]->parent==f->parent;j+=d){}
@@ -1141,19 +1195,12 @@ bool ryui_text(const char *s){
 		/* a time typed anywhere on the page goes into its wheels from the first one */
 		if(strpbrk(s,"0123456789") && (g=find(v,is_wheels))){g->typed=0;v->fnode=g->kids[0];type_digits(v,g,g->kids[0],s);return true;}
 		ryui_node *a=find(v,is_autofocus);
-		if(!a || a->kind!=N_FIELD || (a->accept && !a->accept(s))){return false;}
+		if(!a || a->kind!=N_FIELD || a->off || (a->accept && !a->accept(s))){return false;}
 		move_to(p,v,a,false);f=a;
 	}
-	if(f->accept && !f->accept(s)){return false;}
+	if(f->off || (f->accept && !f->accept(s)) || (f->input==RYUI_PIN && s[strspn(s,"0123456789")])){return false;}
 	bool ok=field_text(&f->field,s);
 	if(ok){dirty=true;}
 	settle();app_redraw();
 	return ok;
 }
-
-/* an app that leaves its callbacks to ryui */
-__attribute__((weak)) void app_draw(void){ryui_draw();}
-__attribute__((weak)) bool app_step(float dt){return ryui_step(dt);}
-__attribute__((weak)) void app_touch(int state,double x,double y){ryui_touch(state,x,y);}
-__attribute__((weak)) void app_key(uint32_t key){ryui_key(key);}
-__attribute__((weak)) void app_text(const char *utf8){ryui_text(utf8);}

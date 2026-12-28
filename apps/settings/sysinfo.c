@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/utsname.h>
-#include "ryui.h"
+#include "libryui.h"
 #include "sysinfo.h"
 #include "../charging/state.h"
 

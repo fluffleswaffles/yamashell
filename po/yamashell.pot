@@ -8,16 +8,16 @@ msgstr ""
 msgid "Snooze"
 msgstr ""
 
-#: alarm.c:16 apps/clock/clock.c:258
+#: alarm.c:16 apps/clock/clock.c:270
 msgid "Stop"
 msgstr ""
 
 #. the clock's tab labels: about 10 characters fit
-#: alarm.c:36 apps/clock/clock.c:276
+#: alarm.c:36 apps/clock/clock.c:288
 msgid "Timer"
 msgstr ""
 
-#: alarm.c:36 apps/clock/clock.c:119
+#: alarm.c:36 apps/clock/clock.c:131
 msgid "Alarm"
 msgstr ""
 
@@ -26,7 +26,7 @@ msgid "Time's up"
 msgstr ""
 
 #. an app's name, under its icon in the dock and in the app list: about 8 characters fit
-#: call.c:100 apps/phone/phone.c:484 apps/phone/phone.c:486 assets/applications/yamashell-phone.desktop:3
+#: call.c:100 apps/phone/phone.c:487 apps/phone/phone.c:490 assets/applications/yamashell-phone.desktop:3
 msgid "Phone"
 msgstr ""
 
@@ -47,11 +47,11 @@ msgid "The modem could not be activated."
 msgstr ""
 
 #. an app's name, under its icon in the dock and in the app list: about 8 characters fit
-#: call.c:135 apps/messages/messages.c:158 apps/messages/messages.c:160 assets/applications/yamashell-messages.desktop:3
+#: call.c:135 apps/messages/messages.c:159 apps/messages/messages.c:162 assets/applications/yamashell-messages.desktop:3
 msgid "Messages"
 msgstr ""
 
-#: call.c:135 apps/messages/messages.c:114
+#: call.c:135 apps/messages/messages.c:113
 msgid "New message"
 msgstr ""
 
@@ -106,23 +106,23 @@ msgstr ""
 msgid "Decline"
 msgstr ""
 
-#: config.c:134
+#: config.c:123
 msgid "Sky blue"
 msgstr ""
 
-#: config.c:135
+#: config.c:124
 msgid "Mustard yellow"
 msgstr ""
 
-#: config.c:136
+#: config.c:125
 msgid "Emerald green"
 msgstr ""
 
-#: config.c:137
+#: config.c:126
 msgid "Deep purple"
 msgstr ""
 
-#: config.c:138
+#: config.c:127
 msgid "Crimson pink"
 msgstr ""
 
@@ -131,241 +131,241 @@ msgid "Flip clock"
 msgstr ""
 
 #. an app's name, under its icon in the dock and in the app list: about 8 characters fit
-#: home.c:44 apps/clock/clock.c:46 apps/clock/clock.c:308 assets/applications/yamashell-clock.desktop:3
+#: home.c:44 apps/clock/clock.c:44 apps/clock/clock.c:323 assets/applications/yamashell-clock.desktop:3
 msgid "Clock"
 msgstr ""
 
 #. the home screen's date: weekday, day of the month, month ("Thursday, 10 December")
 #. the short home screen date when the widget is narrow: short weekday, day of the month, short month ("Thu, 10 Dec")
 #. the lock screen's date: weekday, day of the month, month ("Thursday, 10 December")
-#: home.c:287 home.c:289 ui.c:103
+#: home.c:290 home.c:292 ui.c:93
 #, c-format
 msgid "%1$s, %2$d %3$s"
 msgstr ""
 
-#: home.c:377
+#: home.c:387
 msgid "Remove from quick launch"
 msgstr ""
 
-#: home.c:377
+#: home.c:387
 msgid "Remove from home"
 msgstr ""
 
-#: home.c:378 home.c:431
+#: home.c:388 home.c:441
 msgid "Close app"
 msgstr ""
 
-#: home.c:386 home.c:772
+#: home.c:396 home.c:782
 msgid "Widgets"
 msgstr ""
 
-#: home.c:387
+#: home.c:397
 msgid "Add page"
 msgstr ""
 
-#: home.c:388
+#: home.c:398
 msgid "Remove page"
 msgstr ""
 
-#: home.c:429
+#: home.c:439
 msgid "Add to home"
 msgstr ""
 
-#: home.c:430
+#: home.c:440
 msgid "Add to quick launch"
 msgstr ""
 
-#: home.c:791
+#: home.c:801
 msgid "Tap to add, hold to place it yourself"
 msgstr ""
 
-#: home.c:805
+#: home.c:815
 msgid "Remove"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Sunday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Monday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Tuesday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Wednesday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Thursday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Friday"
 msgstr ""
 
 #. the day on its own, as in "Thursday, 10 December"
-#: i18n.c:69
+#: i18n.c:80
 msgid "Saturday"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Sun"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Mon"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Tue"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Wed"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Thu"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Fri"
 msgstr ""
 
 #. a day in an alarm's repeat list: "Mon, Wed, Fri"
-#: i18n.c:71
+#: i18n.c:82
 msgid "Sat"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "January"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "February"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "March"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "April"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:78 i18n.c:86
+#: i18n.c:89 i18n.c:97
 msgid "May"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "June"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:78
+#: i18n.c:89
 msgid "July"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:79
+#: i18n.c:90
 msgid "August"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:79
+#: i18n.c:90
 msgid "September"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:79
+#: i18n.c:90
 msgid "October"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:79
+#: i18n.c:90
 msgid "November"
 msgstr ""
 
 #. the month as it reads after the day in a date, "10 December" (genitive in many languages)
-#: i18n.c:79
+#: i18n.c:90
 msgid "December"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Jan"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Feb"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Mar"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Apr"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Jun"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:86
+#: i18n.c:97
 msgid "Jul"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:87
+#: i18n.c:98
 msgid "Aug"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:87
+#: i18n.c:98
 msgid "Sep"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:87
+#: i18n.c:98
 msgid "Oct"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:87
+#: i18n.c:98
 msgid "Nov"
 msgstr ""
 
 #. the month abbreviated to fit a narrow date, "10 Dec"
-#: i18n.c:87
+#: i18n.c:98
 msgid "Dec"
 msgstr ""
 
@@ -436,60 +436,60 @@ msgstr ""
 msgid "Restarting"
 msgstr ""
 
-#: powermenu.c:165 apps/clock/clock.c:98 apps/clock/clock.c:223 apps/messages/messages.c:60 apps/phone/phone.c:87 apps/phone/phone.c:237 apps/phone/phone.c:312 apps/settings/settings.c:297 apps/settings/settings.c:356
+#: powermenu.c:165 apps/clock/clock.c:110 apps/clock/clock.c:235 apps/gallery/gallery.c:366 apps/messages/messages.c:57 apps/phone/phone.c:83 apps/phone/phone.c:231 apps/phone/phone.c:305 apps/settings/settings.c:337 apps/settings/settings.c:396
 msgid "Cancel"
 msgstr ""
 
-#: shade.c:137 shade.c:190 apps/settings/settings.c:39 apps/settings/settings.c:74
+#: shade.c:136 shade.c:189 apps/settings/settings.c:37 apps/settings/settings.c:72
 msgid "Notifications"
 msgstr ""
 
-#: shade.c:140
+#: shade.c:139
 msgid "USB connected"
 msgstr ""
 
-#: shade.c:140
+#: shade.c:139
 msgid "Shell on ttyGS0"
 msgstr ""
 
-#: shade.c:141 apps/settings/settings.c:41 apps/settings/sysinfo.c:133 apps/settings/sysinfo.c:142
+#: shade.c:140 apps/settings/settings.c:39 apps/settings/sysinfo.c:133 apps/settings/sysinfo.c:142
 msgid "Battery"
 msgstr ""
 
-#: shade.c:141
+#: shade.c:140
 msgid "Charging control unavailable"
 msgstr ""
 
-#: shade.c:190 apps/settings/settings.c:74
+#: shade.c:189 apps/settings/settings.c:72
 msgid "Media"
 msgstr ""
 
-#: shade.c:190 apps/settings/settings.c:74
+#: shade.c:189 apps/settings/settings.c:72
 msgid "Ringtone"
 msgstr ""
 
 #. the clock's tab labels: about 10 characters fit
-#: shade.c:190 apps/clock/clock.c:274 apps/settings/settings.c:74
+#: shade.c:189 apps/clock/clock.c:286 apps/settings/settings.c:72
 msgid "Alarms"
 msgstr ""
 
 #. the shade's sound shortcut tile: about 8 characters fit
-#: shade.c:211
+#: shade.c:210
 msgid "DND"
 msgstr ""
 
 #. the shade's sound shortcut tile: about 8 characters fit
 #. the shade's shortcut tile labels: about 8 characters fit
-#: shade.c:211 tiles.c:19
+#: shade.c:210 tiles.c:19
 msgid "Silent"
 msgstr ""
 
 #. the shade's sound shortcut tile: about 8 characters fit
-#: shade.c:211
+#: shade.c:210
 msgid "Sound"
 msgstr ""
 
-#: shade.c:349
+#: shade.c:348
 msgid "Headphones connected"
 msgstr ""
 
@@ -507,23 +507,23 @@ msgid "WLAN"
 msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
-#: tiles.c:19 apps/settings/settings.c:37
+#: tiles.c:19 apps/settings/settings.c:35
 msgid "Bluetooth"
 msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
 #. camera tool labels, about 10 characters fit
-#: tiles.c:19 apps/camera/camera.c:283
+#: tiles.c:19 apps/camera/camera.c:290
 msgid "Torch"
 msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
-#: tiles.c:20 apps/settings/settings.c:475
+#: tiles.c:20 apps/settings/settings.c:515
 msgid "Mobile data"
 msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
-#: tiles.c:20 apps/settings/settings.c:511
+#: tiles.c:20 apps/settings/settings.c:551
 msgid "Vibration"
 msgstr ""
 
@@ -539,13 +539,13 @@ msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
 #. an app's name, under its icon in the dock and in the app list: about 8 characters fit
-#: tiles.c:21 apps/camera/camera.c:323 assets/applications/yamashell-camera.desktop:3
+#: tiles.c:21 apps/camera/camera.c:336 assets/applications/yamashell-camera.desktop:3
 msgid "Camera"
 msgstr ""
 
 #. the shade's shortcut tile labels: about 8 characters fit
 #. an app's name, under its icon in the dock and in the app list: about 8 characters fit
-#: tiles.c:21 apps/settings/settings.c:545 apps/settings/settings.c:551 assets/applications/yamashell-settings.desktop:3
+#: tiles.c:21 apps/settings/settings.c:595 apps/settings/settings.c:598 assets/applications/yamashell-settings.desktop:3
 msgid "Settings"
 msgstr ""
 
@@ -553,7 +553,7 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: tiles.c:82 apps/phone/phone.c:312
+#: tiles.c:82 apps/phone/phone.c:305
 msgid "Edit"
 msgstr ""
 
@@ -569,16 +569,16 @@ msgstr ""
 msgid "More shortcuts · tap to add"
 msgstr ""
 
-#: ui.c:118
+#: ui.c:108
 msgid "Type to search apps"
 msgstr ""
 
-#: ui.c:127
+#: ui.c:118
 msgid "No apps installed"
 msgstr ""
 
 #. %s is what was typed in the app menu's search field
-#: ui.c:129
+#: ui.c:120
 #, c-format
 msgid "No apps match “%.40s”"
 msgstr ""
@@ -595,315 +595,316 @@ msgstr ""
 msgid "No thread for the camera."
 msgstr ""
 
-#: apps/camera/camera.c:97
+#: apps/camera/camera.c:95
 msgid "The camera refused the zoom"
 msgstr ""
 
-#: apps/camera/camera.c:105 apps/camera/camera.c:118
+#: apps/camera/camera.c:102
 #, c-format
 msgid "The camera did not stop (%s). Restart the phone if it stays so."
 msgstr ""
 
-#: apps/camera/camera.c:134
+#: apps/camera/camera.c:126
 msgid "No JPEG in what the camera sent"
 msgstr ""
 
-#: apps/camera/camera.c:135
+#: apps/camera/camera.c:127
 #, c-format
 msgid "The photo failed: %s"
 msgstr ""
 
-#: apps/camera/camera.c:142
+#: apps/camera/camera.c:134
 #, c-format
 msgid "No place to save photos (%s)"
 msgstr ""
 
-#: apps/camera/camera.c:144
+#: apps/camera/camera.c:136
 msgid "Taking a photo"
 msgstr ""
 
-#: apps/camera/camera.c:145 apps/camera/camera.c:160 apps/camera/camera.c:196
+#: apps/camera/camera.c:137 apps/camera/camera.c:152 apps/camera/camera.c:188
 #, c-format
 msgid "Saved %s"
 msgstr ""
 
-#: apps/camera/camera.c:150
+#: apps/camera/camera.c:142
 #, c-format
 msgid "Night shot %s, hold still"
 msgstr ""
 
-#: apps/camera/camera.c:157
+#: apps/camera/camera.c:149
 msgid "Merging the night shots"
 msgstr ""
 
-#: apps/camera/camera.c:158
+#: apps/camera/camera.c:150
 #, c-format
 msgid "Saved, %s shots merged"
 msgstr ""
 
-#: apps/camera/camera.c:159
+#: apps/camera/camera.c:151
 msgid "Merging failed; saved the first shot"
 msgstr ""
 
-#: apps/camera/camera.c:182 apps/camera/camera.c:183
+#: apps/camera/camera.c:174 apps/camera/camera.c:175
 #, c-format
 msgid "No place to save videos (%s)"
 msgstr ""
 
-#: apps/camera/camera.c:185
+#: apps/camera/camera.c:177
 #, c-format
 msgid "Recording failed: %s"
 msgstr ""
 
-#: apps/camera/camera.c:192
+#: apps/camera/camera.c:184
 #, c-format
 msgid "The video is incomplete: %1$s, %2$u byte lost"
 msgid_plural "The video is incomplete: %1$s, %2$u bytes lost"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/camera/camera.c:194
+#: apps/camera/camera.c:186
 msgid "Nothing was recorded"
 msgstr ""
 
-#: apps/camera/camera.c:195
+#: apps/camera/camera.c:187
 #, c-format
 msgid "The video is incomplete: %s"
 msgstr ""
 
-#: apps/camera/camera.c:203
+#: apps/camera/camera.c:194
 msgid "Stopping"
 msgstr ""
 
-#: apps/camera/camera.c:213
+#: apps/camera/camera.c:219
 msgid "Recording"
 msgstr ""
 
-#: apps/camera/camera.c:214
+#: apps/camera/camera.c:220
 msgid "No thread for the video"
 msgstr ""
 
-#: apps/camera/camera.c:217
+#: apps/camera/camera.c:223
 msgid "No thread for the photo"
 msgstr ""
 
-#: apps/camera/camera.c:230
+#: apps/camera/camera.c:236
 msgid "Night: four shots, merged"
 msgstr ""
 
-#: apps/camera/camera.c:230
+#: apps/camera/camera.c:236
 msgid "Night off"
 msgstr ""
 
-#: apps/camera/camera.c:246
+#: apps/camera/camera.c:254
 msgid "Starting the video camera"
 msgstr ""
 
-#: apps/camera/camera.c:246
+#: apps/camera/camera.c:254
 msgid "Starting the camera"
 msgstr ""
 
-#: apps/camera/camera.c:246
+#: apps/camera/camera.c:254
 msgid "Starting the front camera"
 msgstr ""
 
-#: apps/camera/camera.c:248
+#: apps/camera/camera.c:256
 msgid "No camera"
 msgstr ""
 
 #. camera tool labels, about 10 characters fit
-#: apps/camera/camera.c:276
+#: apps/camera/camera.c:281
 msgid "Switch camera"
 msgstr ""
 
 #. camera tool labels, about 10 characters fit
-#: apps/camera/camera.c:278
+#: apps/camera/camera.c:283
 msgid "Night"
 msgstr ""
 
+#. the camera's big button in a menu
+#: apps/camera/camera.c:285
+msgid "Shutter"
+msgstr ""
+
 #. camera tool labels, about 10 characters fit
-#: apps/camera/camera.c:281
+#: apps/camera/camera.c:288
 msgid "Flash"
 msgstr ""
 
 #. camera tool labels, about 10 characters fit
-#: apps/camera/camera.c:285
+#: apps/camera/camera.c:292
 msgid "Video"
 msgstr ""
 
-#: apps/camera/camera.c:296
+#: apps/camera/camera.c:304
 #, c-format
 msgid "Recording %s"
 msgstr ""
 
-#: apps/camera/camera.c:319
+#: apps/camera/camera.c:332
 msgid "Another app has the camera."
 msgstr ""
 
-#: apps/camera/camera.c:319
+#: apps/camera/camera.c:332
 msgid "The camera driver (vc-camera) is not loaded."
 msgstr ""
 
-#: apps/clock/clock.c:46 apps/messages/messages.c:53 apps/phone/phone.c:66 apps/phone/phone.c:82 apps/phone/phone.c:193 apps/phone/phone.c:223 apps/phone/phone.c:244 apps/phone/phone.c:250 apps/phone/phone.c:300
-msgid "OK"
-msgstr ""
-
-#: apps/clock/clock.c:50
+#: apps/clock/clock.c:48
 msgid "Could not save the alarms."
 msgstr ""
 
-#: apps/clock/clock.c:65
+#: apps/clock/clock.c:63
 msgid "The clock is not set: alarms wait for it"
 msgstr ""
 
-#: apps/clock/clock.c:66
+#: apps/clock/clock.c:64
 msgid "No alarms on"
 msgstr ""
 
-#: apps/clock/clock.c:66
+#: apps/clock/clock.c:64
 msgid "No alarms yet"
 msgstr ""
 
-#: apps/clock/clock.c:68
+#: apps/clock/clock.c:66
 #, c-format
 msgid "Next alarm in %ld min"
 msgstr ""
 
 #. h = hours, min = minutes
-#: apps/clock/clock.c:70
+#: apps/clock/clock.c:68
 #, c-format
 msgid "Next alarm in %1$ld h %2$ld min"
 msgstr ""
 
 #. d = days, h = hours
-#: apps/clock/clock.c:72
+#: apps/clock/clock.c:70
 #, c-format
 msgid "Next alarm in %1$ld d %2$ld h"
 msgstr ""
 
-#: apps/clock/clock.c:98 apps/clock/clock.c:123 apps/phone/phone.c:87 apps/phone/phone.c:98
+#: apps/clock/clock.c:75
+msgid "Once"
+msgstr ""
+
+#: apps/clock/clock.c:76
+msgid "Every day"
+msgstr ""
+
+#: apps/clock/clock.c:77
+msgid "Mon–Fri"
+msgstr ""
+
+#: apps/clock/clock.c:78
+msgid "Weekends"
+msgstr ""
+
+#: apps/clock/clock.c:110 apps/clock/clock.c:135 apps/gallery/gallery.c:366 apps/gallery/gallery.c:459 apps/phone/phone.c:83 apps/phone/phone.c:94
 msgid "Delete"
 msgstr ""
 
-#: apps/clock/clock.c:99
+#: apps/clock/clock.c:111
 msgid "Delete alarm?"
 msgstr ""
 
-#: apps/clock/clock.c:99
+#: apps/clock/clock.c:111
 msgid "This alarm will not ring again."
 msgstr ""
 
-#: apps/clock/clock.c:106 apps/phone/phone.c:97
+#: apps/clock/clock.c:118 apps/phone/phone.c:93
 msgid "Save"
 msgstr ""
 
-#: apps/clock/clock.c:111
+#: apps/clock/clock.c:123
 msgid "Repeat"
 msgstr ""
 
 #. the alarm editor's seven day buttons, Monday first, separated by spaces; one letter each if possible
-#: apps/clock/clock.c:116
+#: apps/clock/clock.c:128
 msgid "M T W T F S S"
 msgstr ""
 
-#: apps/clock/clock.c:119
+#: apps/clock/clock.c:131
 msgid "Label"
 msgstr ""
 
-#: apps/clock/clock.c:132
+#: apps/clock/clock.c:144
 msgid "New alarm"
 msgstr ""
 
-#: apps/clock/clock.c:132
+#: apps/clock/clock.c:144
 msgid "Edit alarm"
 msgstr ""
 
-#: apps/clock/clock.c:158 apps/phone/phone.c:341
+#: apps/clock/clock.c:170 apps/phone/phone.c:334
 #, c-format
 msgid "%1$s · %2$s"
 msgstr ""
 
-#: apps/clock/clock.c:165
+#: apps/clock/clock.c:177
 msgid "Add alarm"
 msgstr ""
 
 #. the unit after the timer's wheels: hours, minutes, seconds
-#: apps/clock/clock.c:200
+#: apps/clock/clock.c:212
 msgid "h"
 msgstr ""
 
 #. the unit after the timer's wheels: hours, minutes, seconds
-#: apps/clock/clock.c:200
+#: apps/clock/clock.c:212
 msgid "m"
 msgstr ""
 
 #. the unit after the timer's wheels: hours, minutes, seconds
-#: apps/clock/clock.c:200
+#: apps/clock/clock.c:212
 msgid "s"
 msgstr ""
 
-#: apps/clock/clock.c:205
+#: apps/clock/clock.c:217
 #, c-format
 msgid "%d min"
 msgstr ""
 
-#: apps/clock/clock.c:210 apps/clock/clock.c:258
+#: apps/clock/clock.c:222 apps/clock/clock.c:270
 msgid "Start"
 msgstr ""
 
-#: apps/clock/clock.c:217
+#: apps/clock/clock.c:229
 msgid "Paused"
 msgstr ""
 
-#: apps/clock/clock.c:219
+#: apps/clock/clock.c:231
 #, c-format
 msgid "Ends at %s"
 msgstr ""
 
-#: apps/clock/clock.c:224
+#: apps/clock/clock.c:236
 msgid "Resume"
 msgstr ""
 
-#: apps/clock/clock.c:224
+#: apps/clock/clock.c:236 apps/gallery/gallery.c:454
 msgid "Pause"
 msgstr ""
 
-#: apps/clock/clock.c:225
+#: apps/clock/clock.c:237
 msgid "1 min"
 msgstr ""
 
-#: apps/clock/clock.c:255
+#: apps/clock/clock.c:267
 msgid "Lap"
 msgstr ""
 
-#: apps/clock/clock.c:255
+#: apps/clock/clock.c:267
 msgid "Reset"
 msgstr ""
 
-#: apps/clock/clock.c:266
+#: apps/clock/clock.c:278
 #, c-format
 msgid "Lap %d"
 msgstr ""
 
 #. the clock's tab labels: about 10 characters fit
-#: apps/clock/clock.c:278
+#: apps/clock/clock.c:290
 msgid "Stopwatch"
-msgstr ""
-
-#: apps/common/alarms.c:76
-msgid "Once"
-msgstr ""
-
-#: apps/common/alarms.c:77
-msgid "Every day"
-msgstr ""
-
-#: apps/common/alarms.c:78
-msgid "Mon–Fri"
-msgstr ""
-
-#: apps/common/alarms.c:79
-msgid "Weekends"
 msgstr ""
 
 #: apps/common/calls.c:54
@@ -938,7 +939,7 @@ msgstr ""
 msgid "Interrupted"
 msgstr ""
 
-#: apps/common/calls.c:55 apps/settings/settings.c:407 apps/settings/sysinfo.c:75 apps/settings/sysinfo.c:90 apps/settings/sysinfo.c:180
+#: apps/common/calls.c:55 apps/settings/settings.c:447 apps/settings/sysinfo.c:75 apps/settings/sysinfo.c:90 apps/settings/sysinfo.c:180
 msgid "Unknown"
 msgstr ""
 
@@ -954,11 +955,11 @@ msgstr ""
 msgid "(a data message, not shown)"
 msgstr ""
 
-#: apps/common/modal.c:137
+#: apps/common/modal.c:144
 msgid "Digits"
 msgstr ""
 
-#: apps/common/modal.c:137
+#: apps/common/modal.c:144
 msgid "Type here"
 msgstr ""
 
@@ -982,7 +983,7 @@ msgstr ""
 msgid "Could not start the command"
 msgstr ""
 
-#: apps/common/modem.c:100 apps/phone/phone.c:415
+#: apps/common/modem.c:100 apps/phone/phone.c:410
 msgid "Calling..."
 msgstr ""
 
@@ -1039,850 +1040,954 @@ msgstr ""
 msgid "Ending the call..."
 msgstr ""
 
-#: apps/common/picker.c:68
+#: apps/common/picker.c:69
 msgid "Parent folder"
 msgstr ""
 
-#: apps/common/picker.c:70
+#: apps/common/picker.c:71
 msgid "Could not open this folder"
 msgstr ""
 
-#: apps/common/picker.c:70
+#: apps/common/picker.c:71
 msgid "No files here"
 msgstr ""
 
-#: apps/common/ryui.c:668
+#: apps/common/ryui.c:719
 msgid "Not available"
 msgstr ""
 
-#: apps/messages/messages.c:55
+#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
+#: apps/gallery/gallery.c:159 apps/settings/sysinfo.c:55
+#, c-format
+msgid "%lld KB"
+msgstr ""
+
+#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
+#: apps/gallery/gallery.c:160 apps/settings/sysinfo.c:53
+#, c-format
+msgid "%.1f MB"
+msgstr ""
+
+#: apps/gallery/gallery.c:275
+msgid "This video cannot be played"
+msgstr ""
+
+#: apps/gallery/gallery.c:275
+msgid "This picture cannot be opened"
+msgstr ""
+
+#. how many of the video's pictures are shown each second
+#: apps/gallery/gallery.c:302
+#, c-format
+msgid "%d of %.0f fps"
+msgstr ""
+
+#: apps/gallery/gallery.c:358
+msgid "Could not delete the file"
+msgstr ""
+
+#: apps/gallery/gallery.c:368
+msgid "Delete this video?"
+msgstr ""
+
+#: apps/gallery/gallery.c:368
+msgid "Delete this photo?"
+msgstr ""
+
+#: apps/gallery/gallery.c:375 apps/phone/phone.c:89
+msgid "Name"
+msgstr ""
+
+#: apps/gallery/gallery.c:377
+msgid "Taken"
+msgstr ""
+
+#: apps/gallery/gallery.c:381 apps/gallery/gallery.c:385
+msgid "Size"
+msgstr ""
+
+#: apps/gallery/gallery.c:382
+msgid "Length"
+msgstr ""
+
+#: apps/gallery/gallery.c:387
+msgid "Folder"
+msgstr ""
+
+#: apps/gallery/gallery.c:393 apps/gallery/gallery.c:458
+msgid "Details"
+msgstr ""
+
+#: apps/gallery/gallery.c:454
+msgid "Play"
+msgstr ""
+
+#. play every picture of a video, slower than it was, instead of leaving some out
+#: apps/gallery/gallery.c:456
+msgid "Slow, all frames"
+msgstr ""
+
+#: apps/gallery/gallery.c:457
+msgid "Zoom"
+msgstr ""
+
+#: apps/gallery/gallery.c:545
+msgid "Today"
+msgstr ""
+
+#: apps/gallery/gallery.c:557
+msgid "No photos yet"
+msgstr ""
+
+#: apps/gallery/gallery.c:557
+msgid "No videos yet"
+msgstr ""
+
+#: apps/gallery/gallery.c:557
+msgid "No photos or videos yet"
+msgstr ""
+
+#: apps/gallery/gallery.c:563
+msgid "All"
+msgstr ""
+
+#: apps/gallery/gallery.c:564
+msgid "Photos"
+msgstr ""
+
+#: apps/gallery/gallery.c:565
+msgid "Videos"
+msgstr ""
+
+#. an app's name, under its icon in the dock and in the app list: about 8 characters fit
+#: apps/gallery/gallery.c:599 apps/gallery/gallery.c:602 assets/applications/yamashell-gallery.desktop:3
+msgid "Gallery"
+msgstr ""
+
+#: apps/messages/messages.c:52
 msgid "No reply"
 msgstr ""
 
-#: apps/messages/messages.c:55
+#: apps/messages/messages.c:52
 msgid "This sender is a name, not a number; it cannot receive replies."
 msgstr ""
 
-#: apps/messages/messages.c:56 apps/phone/phone.c:67 apps/phone/phone.c:94 apps/phone/phone.c:300
+#: apps/messages/messages.c:53 apps/phone/phone.c:63 apps/phone/phone.c:90 apps/phone/phone.c:293
 msgid "Phone number"
 msgstr ""
 
-#: apps/messages/messages.c:56 apps/phone/phone.c:67
+#: apps/messages/messages.c:53 apps/phone/phone.c:63
 msgid "Use an international number starting with +."
 msgstr ""
 
-#: apps/messages/messages.c:60 apps/messages/messages.c:107
+#: apps/messages/messages.c:57 apps/messages/messages.c:106
 msgid "Send"
 msgstr ""
 
-#: apps/messages/messages.c:61
+#: apps/messages/messages.c:58
 #, c-format
 msgid ""
 "Send to %s?\n"
 "Long messages use multiple SMS parts. Network charges may apply."
 msgstr ""
 
-#: apps/messages/messages.c:62
+#: apps/messages/messages.c:59
 msgid "Send message?"
 msgstr ""
 
-#: apps/messages/messages.c:75
+#: apps/messages/messages.c:72
 msgid "No contacts yet"
 msgstr ""
 
-#: apps/messages/messages.c:81
+#: apps/messages/messages.c:78
 msgid "Choose recipient"
 msgstr ""
 
-#: apps/messages/messages.c:89
+#: apps/messages/messages.c:86
 msgid "To: + Phone number"
 msgstr ""
 
-#: apps/messages/messages.c:98
+#: apps/messages/messages.c:96
 msgid "Received"
 msgstr ""
 
-#: apps/messages/messages.c:98 apps/messages/messages.c:107
+#: apps/messages/messages.c:96 apps/messages/messages.c:106
 msgid "Sending"
 msgstr ""
 
-#: apps/messages/messages.c:98
+#: apps/messages/messages.c:96
 msgid "Delivered"
 msgstr ""
 
-#: apps/messages/messages.c:99
+#: apps/messages/messages.c:97
 msgid "Not delivered"
 msgstr ""
 
-#: apps/messages/messages.c:99
+#: apps/messages/messages.c:97
 msgid "Sent"
 msgstr ""
 
-#: apps/messages/messages.c:99
+#: apps/messages/messages.c:97
 msgid "Unconfirmed"
 msgstr ""
 
-#: apps/messages/messages.c:104
+#: apps/messages/messages.c:102
 msgid "Message"
 msgstr ""
 
-#: apps/messages/messages.c:131
+#: apps/messages/messages.c:130
 msgid "No conversations yet"
 msgstr ""
 
-#: apps/phone/phone.c:60 apps/phone/phone.c:394
+#: apps/phone/phone.c:57 apps/phone/phone.c:388
 msgid "New contact"
 msgstr ""
 
-#: apps/phone/phone.c:60
+#: apps/phone/phone.c:57
 msgid "Edit contact"
 msgstr ""
 
 #. the phone's tab labels: about 10 characters fit
-#: apps/phone/phone.c:69 apps/phone/phone.c:73 apps/phone/phone.c:82 apps/phone/phone.c:435
+#: apps/phone/phone.c:65 apps/phone/phone.c:69 apps/phone/phone.c:78 apps/phone/phone.c:430
 msgid "Contacts"
 msgstr ""
 
-#: apps/phone/phone.c:69
+#: apps/phone/phone.c:65
 msgid "The contact list is full."
 msgstr ""
 
-#: apps/phone/phone.c:73
+#: apps/phone/phone.c:69
 msgid "Could not save the contact."
 msgstr ""
 
-#: apps/phone/phone.c:82
+#: apps/phone/phone.c:78
 msgid "Could not delete the contact."
 msgstr ""
 
-#: apps/phone/phone.c:88
+#: apps/phone/phone.c:84
 msgid "Delete contact?"
 msgstr ""
 
-#: apps/phone/phone.c:88
+#: apps/phone/phone.c:84
 msgid "This removes the contact from the phone, not from the SIM."
 msgstr ""
 
-#: apps/phone/phone.c:93
-msgid "Name"
-msgstr ""
-
-#: apps/phone/phone.c:93
+#: apps/phone/phone.c:89
 msgid "Contact name"
 msgstr ""
 
-#: apps/phone/phone.c:94
+#: apps/phone/phone.c:90
 msgid "+ Phone number"
 msgstr ""
 
-#: apps/phone/phone.c:174 apps/phone/phone.c:293
+#: apps/phone/phone.c:167 apps/phone/phone.c:286
 #, c-format
 msgid "Sending %s..."
 msgstr ""
 
-#: apps/phone/phone.c:189
+#: apps/phone/phone.c:182
 msgid "End"
 msgstr ""
 
-#: apps/phone/phone.c:189 apps/phone/phone.c:408
+#: apps/phone/phone.c:182 apps/phone/phone.c:402
 msgid "Reply"
 msgstr ""
 
-#: apps/phone/phone.c:190 apps/phone/phone.c:195
+#: apps/phone/phone.c:183 apps/phone/phone.c:189
 msgid "Service message"
 msgstr ""
 
-#: apps/phone/phone.c:195
+#: apps/phone/phone.c:189
 msgid "Service code failed"
 msgstr ""
 
-#: apps/phone/phone.c:228
+#: apps/phone/phone.c:222
 msgid "The contact list is full. No changes were saved."
 msgstr ""
 
-#: apps/phone/phone.c:231
+#: apps/phone/phone.c:225
 msgid "Could not save contacts. The existing file was not replaced."
 msgstr ""
 
-#: apps/phone/phone.c:232
+#: apps/phone/phone.c:226
 #, c-format
 msgid "Imported %d contact"
 msgid_plural "Imported %d contacts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/phone/phone.c:237
+#: apps/phone/phone.c:231
 msgid "Import"
 msgstr ""
 
-#: apps/phone/phone.c:238
+#: apps/phone/phone.c:232
 #, c-format
 msgid "Import %d SIM contact? Existing contacts are kept and duplicate numbers are skipped."
 msgid_plural "Import %d SIM contacts? Existing contacts are kept and duplicate numbers are skipped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/phone/phone.c:239
+#: apps/phone/phone.c:233
 #, c-format
 msgid "Import %d phone number? Existing contacts are kept and duplicate numbers are skipped."
 msgid_plural "Import %d phone numbers? Existing contacts are kept and duplicate numbers are skipped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/phone/phone.c:245 apps/phone/phone.c:246 apps/phone/phone.c:322
+#: apps/phone/phone.c:238 apps/phone/phone.c:239 apps/phone/phone.c:315
 msgid "Import vCard"
 msgstr ""
 
-#: apps/phone/phone.c:245
+#: apps/phone/phone.c:238
 msgid "No readable vCard contacts were found."
 msgstr ""
 
-#: apps/phone/phone.c:261 apps/phone/phone.c:262
+#: apps/phone/phone.c:254 apps/phone/phone.c:255
 msgid "SIM contacts"
 msgstr ""
 
-#: apps/phone/phone.c:261
+#: apps/phone/phone.c:254
 msgid "The SIM has no contacts."
 msgstr ""
 
-#: apps/phone/phone.c:300
+#: apps/phone/phone.c:293
 msgid "Use 3 to 20 digits, or an international number starting with +."
 msgstr ""
 
-#: apps/phone/phone.c:312
+#: apps/phone/phone.c:305
 msgid "Call"
 msgstr ""
 
 #. a call's date and time: day, short month, time ("10 Dec 12:34")
-#: apps/phone/phone.c:340
+#: apps/phone/phone.c:333
 #, c-format
 msgid "%1$d %2$s %3$s"
 msgstr ""
 
-#: apps/phone/phone.c:344
+#: apps/phone/phone.c:337
 #, c-format
 msgid "%1$s · %2$s · %3$llu:%4$02llu"
 msgstr ""
 
-#: apps/phone/phone.c:351
+#: apps/phone/phone.c:344
 msgid "No recent calls"
 msgstr ""
 
-#: apps/phone/phone.c:384
+#: apps/phone/phone.c:377
 msgid "Search contacts"
 msgstr ""
 
-#: apps/phone/phone.c:391
+#: apps/phone/phone.c:385
 msgid "No contacts found"
 msgstr ""
 
-#: apps/phone/phone.c:396
+#: apps/phone/phone.c:390
 msgid "Import from SIM"
 msgstr ""
 
-#: apps/phone/phone.c:396
+#: apps/phone/phone.c:390
 msgid "Reading the SIM..."
 msgstr ""
 
-#: apps/phone/phone.c:396
+#: apps/phone/phone.c:390
 msgid "The SIM's phonebook"
 msgstr ""
 
-#: apps/phone/phone.c:399
+#: apps/phone/phone.c:393
 msgid "Import vCard file"
 msgstr ""
 
-#: apps/phone/phone.c:399
+#: apps/phone/phone.c:393
 msgid "A .vcf file on the phone"
 msgstr ""
 
-#: apps/phone/phone.c:401
+#: apps/phone/phone.c:395
 #, c-format
 msgid "%d contact"
 msgid_plural "%d contacts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/phone/phone.c:408
+#: apps/phone/phone.c:402
 msgid "+ Number"
 msgstr ""
 
-#: apps/phone/phone.c:415
+#: apps/phone/phone.c:410
 msgid "On hold"
 msgstr ""
 
-#: apps/phone/phone.c:415
+#: apps/phone/phone.c:410
 msgid "Keys send tones"
 msgstr ""
 
-#: apps/phone/phone.c:415
+#: apps/phone/phone.c:410
 msgid "Call unavailable"
 msgstr ""
 
 #. the phone's tab labels: about 10 characters fit
-#: apps/phone/phone.c:433
+#: apps/phone/phone.c:428
 msgid "Recent"
 msgstr ""
 
 #. the phone's tab labels: about 10 characters fit
-#: apps/phone/phone.c:437
+#: apps/phone/phone.c:432
 msgid "Dial"
 msgstr ""
 
-#: apps/settings/devmenu.c:86 apps/settings/sysinfo.c:134
+#: apps/settings/devmenu.c:88 apps/settings/sysinfo.c:134
 msgid "Not found"
 msgstr ""
 
-#: apps/settings/devmenu.c:141
+#: apps/settings/devmenu.c:143
 msgid "Accelerometer"
 msgstr ""
 
-#: apps/settings/devmenu.c:154 apps/settings/devmenu.c:162
+#: apps/settings/devmenu.c:156 apps/settings/devmenu.c:164
 msgid "Proximity"
 msgstr ""
 
-#: apps/settings/devmenu.c:159
+#: apps/settings/devmenu.c:161
 msgid "Near"
 msgstr ""
 
-#: apps/settings/devmenu.c:159
+#: apps/settings/devmenu.c:161
 msgid "Far"
 msgstr ""
 
-#: apps/settings/devmenu.c:170 apps/settings/devmenu.c:172
+#: apps/settings/devmenu.c:172 apps/settings/devmenu.c:174
 msgid "Light"
 msgstr ""
 
-#: apps/settings/devmenu.c:175
+#: apps/settings/devmenu.c:177
 msgid "Magnetometer"
 msgstr ""
 
-#: apps/settings/devmenu.c:180
+#: apps/settings/devmenu.c:182
 #, c-format
 msgid "|B| %.0f µT, not calibrated"
 msgstr ""
 
-#: apps/settings/devmenu.c:184
+#: apps/settings/devmenu.c:186
 msgid "Overloaded"
 msgstr ""
 
-#: apps/settings/devmenu.c:185
+#: apps/settings/devmenu.c:187
 msgid "Too strong a field, a magnet nearby?"
 msgstr ""
 
-#: apps/settings/settings.c:37
+#: apps/settings/settings.c:35
 msgid "Connections"
 msgstr ""
 
-#: apps/settings/settings.c:37
+#: apps/settings/settings.c:35
 msgid "Wi-Fi, Bluetooth, SIM"
 msgstr ""
 
-#: apps/settings/settings.c:37
+#: apps/settings/settings.c:35
 msgid "Wi-Fi"
 msgstr ""
 
-#: apps/settings/settings.c:37 apps/settings/settings.c:482 apps/settings/settings.c:517
+#: apps/settings/settings.c:35 apps/settings/settings.c:522 apps/settings/settings.c:557
 msgid "SIM"
 msgstr ""
 
-#: apps/settings/settings.c:38
+#: apps/settings/settings.c:36
 msgid "Sounds and vibration"
 msgstr ""
 
-#: apps/settings/settings.c:38
+#: apps/settings/settings.c:36
 msgid "Volumes, vibration"
 msgstr ""
 
-#: apps/settings/settings.c:39
+#: apps/settings/settings.c:37
 msgid "App notifications"
 msgstr ""
 
-#: apps/settings/settings.c:40
+#: apps/settings/settings.c:38
 msgid "Display"
 msgstr ""
 
-#: apps/settings/settings.c:40
+#: apps/settings/settings.c:38
 msgid "Brightness, screen timeout, size"
 msgstr ""
 
-#: apps/settings/settings.c:41
+#: apps/settings/settings.c:39
 msgid "Level, charger, current"
 msgstr ""
 
-#: apps/settings/settings.c:42
+#: apps/settings/settings.c:40
 msgid "Style"
 msgstr ""
 
-#: apps/settings/settings.c:42
-msgid "Wallpapers, color accent"
+#: apps/settings/settings.c:40
+msgid "Wallpapers, color accent, font"
 msgstr ""
 
-#: apps/settings/settings.c:43 apps/settings/settings.c:285 apps/settings/settings.c:290
+#: apps/settings/settings.c:41 apps/settings/settings.c:324 apps/settings/settings.c:330
 msgid "Language"
 msgstr ""
 
-#: apps/settings/settings.c:43
+#: apps/settings/settings.c:41
 msgid "Keyboard, system language"
 msgstr ""
 
-#: apps/settings/settings.c:44
+#: apps/settings/settings.c:42
 msgid "Lock screen"
 msgstr ""
 
-#: apps/settings/settings.c:44
+#: apps/settings/settings.c:42
 msgid "Screen lock, always-on display"
 msgstr ""
 
-#: apps/settings/settings.c:45
+#: apps/settings/settings.c:43
 msgid "Security"
 msgstr ""
 
-#: apps/settings/settings.c:45
+#: apps/settings/settings.c:43
 msgid "Passwords, encryption"
 msgstr ""
 
-#: apps/settings/settings.c:46
+#: apps/settings/settings.c:44
 msgid "Apps"
 msgstr ""
 
-#: apps/settings/settings.c:46
+#: apps/settings/settings.c:44
 msgid "Installed apps"
 msgstr ""
 
-#: apps/settings/settings.c:47
+#: apps/settings/settings.c:45
 msgid "About phone"
 msgstr ""
 
-#: apps/settings/settings.c:47
+#: apps/settings/settings.c:45
 msgid "Model, Linux version"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "Russian"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "Cyrillic and Latin"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "English"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "International"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "Finnish / Swedish"
 msgstr ""
 
-#: apps/settings/settings.c:52
+#: apps/settings/settings.c:50
 msgid "Latin with Ö Ä Å"
 msgstr ""
 
-#: apps/settings/settings.c:54
+#: apps/settings/settings.c:52
 msgid "Sym"
 msgstr ""
 
-#: apps/settings/settings.c:54
+#: apps/settings/settings.c:52
 msgid "Shift + Sym"
 msgstr ""
 
-#: apps/settings/settings.c:67
+#: apps/settings/settings.c:65
 msgid "Contacts key"
 msgstr ""
 
-#: apps/settings/settings.c:67
+#: apps/settings/settings.c:65
 msgid "Nothing"
 msgstr ""
 
-#: apps/settings/settings.c:67
+#: apps/settings/settings.c:65
 msgid "Messages key"
 msgstr ""
 
-#: apps/settings/settings.c:67
+#: apps/settings/settings.c:65
 msgid "App menu"
 msgstr ""
 
-#: apps/settings/settings.c:68
+#: apps/settings/settings.c:66
 msgid "Dim the screen after"
 msgstr ""
 
-#: apps/settings/settings.c:69
+#: apps/settings/settings.c:67
 msgid "Turn the screen off after"
 msgstr ""
 
-#: apps/settings/settings.c:70
+#: apps/settings/settings.c:68
 msgid "Display size"
 msgstr ""
 
-#: apps/settings/settings.c:74
+#: apps/settings/settings.c:72
 msgid "Brightness"
 msgstr ""
 
-#: apps/settings/settings.c:74
+#: apps/settings/settings.c:72
 msgid "Vibration strength"
 msgstr ""
 
-#: apps/settings/settings.c:115
+#: apps/settings/settings.c:114
 msgid "Never"
 msgstr ""
 
-#: apps/settings/settings.c:116
+#: apps/settings/settings.c:115
 #, c-format
 msgid "%d second"
 msgid_plural "%d seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/settings/settings.c:117
+#: apps/settings/settings.c:116
 #, c-format
 msgid "%d minute"
 msgid_plural "%d minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/settings/settings.c:121
+#: apps/settings/settings.c:120
 msgid "Small"
 msgstr ""
 
-#: apps/settings/settings.c:121
+#: apps/settings/settings.c:120 apps/settings/settings.c:268
 msgid "Default"
 msgstr ""
 
-#: apps/settings/settings.c:121
+#: apps/settings/settings.c:120
 msgid "Large"
 msgstr ""
 
-#: apps/settings/settings.c:121
+#: apps/settings/settings.c:120
 msgid "Larger"
 msgstr ""
 
-#: apps/settings/settings.c:124
+#: apps/settings/settings.c:123
 #, c-format
 msgid "%1$s, %2$d %%"
 msgstr ""
 
-#: apps/settings/settings.c:227 apps/settings/settings.c:288
+#: apps/settings/settings.c:227 apps/settings/settings.c:327
 msgid "Wallpapers"
 msgstr ""
 
-#: apps/settings/settings.c:236
+#: apps/settings/settings.c:236 apps/settings/settings.c:267
 msgid "Used across the shell and apps"
 msgstr ""
 
-#: apps/settings/settings.c:242 apps/settings/settings.c:288
+#: apps/settings/settings.c:242 apps/settings/settings.c:327
 msgid "Color accent"
 msgstr ""
 
-#: apps/settings/settings.c:275
-msgid "Fonts show up here"
+#: apps/settings/settings.c:274
+msgid "Fonts in ~/.local/share/fonts show up here"
 msgstr ""
 
-#: apps/settings/settings.c:280 apps/settings/settings.c:329
+#: apps/settings/settings.c:279 apps/settings/settings.c:328
 msgid "Font"
 msgstr ""
 
-#: apps/settings/settings.c:303
+#: apps/settings/settings.c:302
 msgid "Keyboard version"
 msgstr ""
 
-#: apps/settings/settings.c:265
+#: apps/settings/settings.c:304
 msgid "Switch language with"
 msgstr ""
 
-#: apps/settings/settings.c:270
+#: apps/settings/settings.c:309
 msgid "This keyboard has one language"
 msgstr ""
 
-#: apps/settings/settings.c:271
+#: apps/settings/settings.c:310
 msgid "Shift and Fn"
 msgstr ""
 
-#: apps/settings/settings.c:272
+#: apps/settings/settings.c:311
 msgid "Sticky Shift and Fn"
 msgstr ""
 
-#: apps/settings/settings.c:272
+#: apps/settings/settings.c:311
 msgid "Tap once for one key, twice to lock"
 msgstr ""
 
-#: apps/settings/settings.c:273
+#: apps/settings/settings.c:312
 msgid "One-touch keys"
 msgstr ""
 
-#: apps/settings/settings.c:275
+#: apps/settings/settings.c:314
 msgid "Holding a key keeps its own action"
 msgstr ""
 
-#: apps/settings/settings.c:277 apps/settings/settings.c:290
+#: apps/settings/settings.c:316 apps/settings/settings.c:330
 msgid "Keyboard"
 msgstr ""
 
-#: apps/settings/settings.c:281 apps/settings/settings.c:290
+#: apps/settings/settings.c:320 apps/settings/settings.c:330
 msgid "System language"
 msgstr ""
 
-#: apps/settings/settings.c:283
+#: apps/settings/settings.c:322
 msgid "Only English is available for now"
 msgstr ""
 
-#: apps/settings/settings.c:288
+#: apps/settings/settings.c:327
 msgid "Home screen picture"
 msgstr ""
 
-#: apps/settings/settings.c:288
+#: apps/settings/settings.c:327
 msgid "Shell and app colors"
 msgstr ""
 
-#: apps/settings/settings.c:329
+#: apps/settings/settings.c:328
 msgid "Shell and app text"
 msgstr ""
 
-#: apps/settings/settings.c:331
+#: apps/settings/settings.c:330
 msgid "Layouts and one-touch keys"
 msgstr ""
 
-#: apps/settings/settings.c:297
+#: apps/settings/settings.c:337
 msgid "Next"
 msgstr ""
 
-#: apps/settings/settings.c:305
+#: apps/settings/settings.c:345
 msgid "Current PIN"
 msgstr ""
 
-#: apps/settings/settings.c:305
+#: apps/settings/settings.c:345
 msgid "Current password"
 msgstr ""
 
-#: apps/settings/settings.c:305
+#: apps/settings/settings.c:345
 msgid "Enter it to change the screen lock."
 msgstr ""
 
-#: apps/settings/settings.c:306
+#: apps/settings/settings.c:346
 msgid "New PIN"
 msgstr ""
 
-#: apps/settings/settings.c:306
+#: apps/settings/settings.c:346
 msgid "New password"
 msgstr ""
 
-#: apps/settings/settings.c:306
+#: apps/settings/settings.c:346
 msgid "4 or 5 digits."
 msgstr ""
 
-#: apps/settings/settings.c:306
+#: apps/settings/settings.c:346
 msgid "At least 4 characters."
 msgstr ""
 
-#: apps/settings/settings.c:307
+#: apps/settings/settings.c:347
 msgid "Repeat the PIN"
 msgstr ""
 
-#: apps/settings/settings.c:307
+#: apps/settings/settings.c:347
 msgid "Repeat the password"
 msgstr ""
 
-#: apps/settings/settings.c:307
+#: apps/settings/settings.c:347
 msgid "Once more, to be sure."
 msgstr ""
 
 #. the screen lock choices: no lock, a PIN, a password
-#: apps/settings/settings.c:318
+#: apps/settings/settings.c:358
 msgid "None"
 msgstr ""
 
 #. the screen lock choices: no lock, a PIN, a password
-#: apps/settings/settings.c:318 apps/settings/settings.c:350
+#: apps/settings/settings.c:358 apps/settings/settings.c:390
 msgid "PIN"
 msgstr ""
 
 #. the screen lock choices: no lock, a PIN, a password
-#: apps/settings/settings.c:318 apps/settings/settings.c:350
+#: apps/settings/settings.c:358 apps/settings/settings.c:390
 msgid "Password"
 msgstr ""
 
-#: apps/settings/settings.c:319 apps/settings/settings.c:378
+#: apps/settings/settings.c:359 apps/settings/settings.c:418
 msgid "Screen lock"
 msgstr ""
 
-#: apps/settings/settings.c:319
+#: apps/settings/settings.c:359
 msgid "How the phone unlocks after the lock screen"
 msgstr ""
 
-#: apps/settings/settings.c:327
+#: apps/settings/settings.c:367
 msgid "Wrong PIN"
 msgstr ""
 
-#: apps/settings/settings.c:327
+#: apps/settings/settings.c:367
 msgid "Wrong password"
 msgstr ""
 
-#: apps/settings/settings.c:332
+#: apps/settings/settings.c:372
 msgid "Use 4 or 5 digits"
 msgstr ""
 
-#: apps/settings/settings.c:333
+#: apps/settings/settings.c:373
 msgid "Use at least 4 characters"
 msgstr ""
 
-#: apps/settings/settings.c:337
+#: apps/settings/settings.c:377
 msgid "They don't match, start again"
 msgstr ""
 
-#: apps/settings/settings.c:339
+#: apps/settings/settings.c:379
 msgid "Could not save it"
 msgstr ""
 
-#: apps/settings/settings.c:350
+#: apps/settings/settings.c:390
 msgid "None, swipe to unlock"
 msgstr ""
 
-#: apps/settings/settings.c:356
+#: apps/settings/settings.c:396
 msgid "Turn on"
 msgstr ""
 
-#: apps/settings/settings.c:358 apps/settings/settings.c:376
+#: apps/settings/settings.c:398 apps/settings/settings.c:416
 msgid "Always-on display"
 msgstr ""
 
-#: apps/settings/settings.c:358
+#: apps/settings/settings.c:398
 msgid "The E6 has an LCD: its backlight stays on to show the clock, so the battery runs down much faster while the screen is off."
 msgstr ""
 
-#: apps/settings/settings.c:376
+#: apps/settings/settings.c:416
 msgid "The clock on a dark screen when it is off"
 msgstr ""
 
-#: apps/settings/settings.c:377
+#: apps/settings/settings.c:417
 msgid "The E6's LCD keeps its backlight on for it"
 msgstr ""
 
-#: apps/settings/settings.c:380
+#: apps/settings/settings.c:420
 msgid "Touch keypad"
 msgstr ""
 
-#: apps/settings/settings.c:380
+#: apps/settings/settings.c:420
 msgid "Digits on the screen under the lock screen"
 msgstr ""
 
-#: apps/settings/settings.c:381
+#: apps/settings/settings.c:421
 msgid "Unlock without OK"
 msgstr ""
 
-#: apps/settings/settings.c:381
+#: apps/settings/settings.c:421
 msgid "As soon as the last digit is in"
 msgstr ""
 
-#: apps/settings/settings.c:393
+#: apps/settings/settings.c:433
 msgid "Program file"
 msgstr ""
 
-#: apps/settings/settings.c:395
+#: apps/settings/settings.c:435
 msgid "Open"
 msgstr ""
 
-#: apps/settings/settings.c:396
+#: apps/settings/settings.c:436
 msgid "Uninstall"
 msgstr ""
 
-#: apps/settings/settings.c:397
+#: apps/settings/settings.c:437
 msgid "Storage"
 msgstr ""
 
-#: apps/settings/settings.c:398
+#: apps/settings/settings.c:438
 msgid "Command"
 msgstr ""
 
-#: apps/settings/settings.c:409
+#: apps/settings/settings.c:449
 msgid "App info"
 msgstr ""
 
-#: apps/settings/settings.c:418 apps/settings/settings.c:437
+#: apps/settings/settings.c:458 apps/settings/settings.c:477
 msgid "Developer menu"
 msgstr ""
 
-#: apps/settings/settings.c:437
+#: apps/settings/settings.c:477
 msgid "Live sensor readings"
 msgstr ""
 
 #. %s is the network or connection name the modem reports
-#: apps/settings/settings.c:449
+#: apps/settings/settings.c:489
 #, c-format
 msgid "Connected, %s"
 msgstr ""
 
-#: apps/settings/settings.c:450
+#: apps/settings/settings.c:490
 msgid "Connecting..."
 msgstr ""
 
-#: apps/settings/settings.c:451
+#: apps/settings/settings.c:491
 msgid "Waiting for the network..."
 msgstr ""
 
-#: apps/settings/settings.c:452
+#: apps/settings/settings.c:492
 #, c-format
 msgid "No connection, retrying in %s s"
 msgstr ""
 
-#: apps/settings/settings.c:453 apps/settings/settings.c:464
+#: apps/settings/settings.c:493 apps/settings/settings.c:504
 msgid "Stopped after an error"
 msgstr ""
 
-#: apps/settings/settings.c:454
+#: apps/settings/settings.c:494
 msgid "Internet over the cellular network"
 msgstr ""
 
-#: apps/settings/settings.c:463
+#: apps/settings/settings.c:503
 msgid "Not started: DSP not ready, restart the phone"
 msgstr ""
 
-#: apps/settings/settings.c:465
+#: apps/settings/settings.c:505
 msgid "Enable the modem when the phone starts"
 msgstr ""
 
-#: apps/settings/settings.c:474
+#: apps/settings/settings.c:514
 msgid "Modem on startup"
 msgstr ""
 
-#: apps/settings/settings.c:476
+#: apps/settings/settings.c:516
 msgid "Access point"
 msgstr ""
 
-#: apps/settings/settings.c:476
+#: apps/settings/settings.c:516
 msgid "Automatic, from the operator list"
 msgstr ""
 
-#: apps/settings/settings.c:499
+#: apps/settings/settings.c:539
 #, c-format
 msgid "%d app"
 msgid_plural "%d apps"
 msgstr[0] ""
 msgstr[1] ""
 
-#: apps/settings/settings.c:511
+#: apps/settings/settings.c:551
 msgid "Calls and notifications"
 msgstr ""
 
-#: apps/settings/settings.c:512
+#: apps/settings/settings.c:552
 msgid "Touch vibration"
 msgstr ""
 
-#: apps/settings/settings.c:512
+#: apps/settings/settings.c:552
 msgid "Clicks and textures as you touch and drag"
 msgstr ""
 
-#: apps/settings/settings.c:517
+#: apps/settings/settings.c:557
 msgid "Modem and startup"
 msgstr ""
 
-#: apps/settings/settings.c:518
+#: apps/settings/settings.c:558
 msgid "Not available yet"
 msgstr ""
 
-#: apps/settings/settings.c:520
+#: apps/settings/settings.c:560
 msgid "Nothing here yet"
 msgstr ""
 
@@ -1890,18 +1995,6 @@ msgstr ""
 #: apps/settings/sysinfo.c:51
 #, c-format
 msgid "%.1f GB"
-msgstr ""
-
-#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
-#: apps/settings/sysinfo.c:53
-#, c-format
-msgid "%.1f MB"
-msgstr ""
-
-#. a size in About phone and Storage, "1.5 GB of 3.6 GB used"
-#: apps/settings/sysinfo.c:55
-#, c-format
-msgid "%lld KB"
 msgstr ""
 
 #: apps/settings/sysinfo.c:60

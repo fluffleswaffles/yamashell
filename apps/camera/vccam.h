@@ -48,6 +48,26 @@ struct vccam_stats {
 	__u32 width, height;
 };
 
+struct vccam_decode {
+	__u32 width, height;
+	__u32 profile, level;
+	__u32 extra_size;
+	__u8 extra[120];
+};
+
+struct vccam_feed {
+	__u64 data;
+	__u64 pts;
+	__u32 size;
+	__u32 pad;
+};
+
+struct vccam_decoded {
+	__u32 fed, decoded, shown;
+	__u32 pad;
+	__u64 pts;
+};
+
 #define VCCAM_IOC_START	_IOWR('C', 1, struct vccam_start)
 #define VCCAM_IOC_PROP	_IOW('C', 2, struct vccam_prop)
 #define VCCAM_IOC_VIEW	_IOW('C', 3, struct vccam_view)
@@ -57,5 +77,8 @@ struct vccam_stats {
 #define VCCAM_IOC_CAPTURE _IOR('C', 6, struct vccam_capture)
 /* while recording, read() blocks for the H.264 stream; after a stop it returns the rest, then 0 */
 #define VCCAM_IOC_RECORD _IOWR('C', 7, struct vccam_record)
+#define VCCAM_IOC_DECODE _IOW('C', 8, struct vccam_decode)
+#define VCCAM_IOC_FEED	_IOW('C', 9, struct vccam_feed)
+#define VCCAM_IOC_DECODED _IOR('C', 10, struct vccam_decoded)
 
 #endif

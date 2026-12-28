@@ -3,12 +3,10 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "app.h"
 #include "modem.h"
 #include "messages.h"
 #include "contacts.h"
-#include "haptics.h"
-#include "ryui.h"
+#include "libryui.h"
 
 #define ARG(i) ((void *)(intptr_t)(i))
 #define INT(p) ((int)(intptr_t)(p))
@@ -50,16 +48,15 @@ static void confirmed(int answer){
 static void send_message(ryui_node *n,void *data){
 	(void)n;(void)data;
 	if(job.running){return;}
-	const char *ok[]={_("OK")};
 	if(!modem_sms_number(number)){
-		if(message_sender(number) && *number!='+'){modal(_("No reply"),_("This sender is a name, not a number; it cannot receive replies."),ok,1,NULL);}
-		else{modal(_("Phone number"),_("Use an international number starting with +."),ok,1,NULL);}
+		if(message_sender(number) && *number!='+'){ryui_alert(_("No reply"),_("This sender is a name, not a number; it cannot receive replies."),NULL,0,NULL);}
+		else{ryui_alert(_("Phone number"),_("Use an international number starting with +."),NULL,0,NULL);}
 		return;
 	}
 	if(!*draft){return;}
 	char text[160];const char *buttons[]={_("Cancel"),_("Send")};
 	snprintf(text,sizeof(text),_("Send to %s?\nLong messages use multiple SMS parts. Network charges may apply."),number);
-	modal(_("Send message?"),text,buttons,2,confirmed);
+	ryui_alert(_("Send message?"),text,buttons,2,confirmed);
 }
 
 /* the contact picker */
@@ -88,6 +85,7 @@ static void build_thread(ryui_node *p,void *data){
 	if(new_number){
 		ryui_node *to=ryui_field(p,NULL,number,sizeof(number),_("To: + Phone number"),NULL);
 		ryui_input(to,RYUI_PHONE);ryui_size(to,RYUI_SMALL);ryui_autofocus(to);
+		if(job.running){ryui_disable(to);}
 		ryui_on(ryui_button(to,RYUI_I_CONTACTS,NULL,RYUI_NORMAL),pick_contact,NULL);
 	}
 	ryui_scroll_here(p);
@@ -103,6 +101,7 @@ static void build_thread(ryui_node *p,void *data){
 	ryui_dock(p);
 	body=ryui_field(p,NULL,draft,sizeof(draft),_("Message"),NULL);
 	ryui_input(body,RYUI_MULTILINE);ryui_submit(body,send_message,NULL);
+	if(job.running){ryui_disable(body);}
 	if(!new_number){ryui_autofocus(body);}
 	ryui_node *send=ryui_button(body,job.running ? RYUI_I_PENDING : RYUI_I_SEND,job.running ? _("Sending") : _("Send"),RYUI_PRIMARY);
 	if(job.running){ryui_disable(send);}else{ryui_on(send,send_message,NULL);}
@@ -131,33 +130,36 @@ static void build_root(ryui_node *p,void *data){
 	if(!nthreads){ryui_empty(p,RYUI_I_CHAT,_("No conversations yet"));}
 }
 
-bool app_step(float dt){
+static bool step(float dt){
+	(void)dt;
 	bool was=job.running;
 	modem_job_poll(&job);
 	/* each part's reference is on disk as soon as the SMSC gives it: a quick report finds it */
 	if(saving && job.refs>pending.refs){pending.refs=job.refs;memcpy(pending.ref,job.ref,sizeof(pending.ref));message_merge(&pending);message_save(&pending);}
 	if(!job.running && saving){
-		if(job.delivered){haptics_play(HAPTIC_CONFIRM);}
+		if(job.delivered){ryui_feel(RYUI_FEEL_CONFIRM);}
 		pending.status=job.delivered ? MESSAGE_SENT : job.failed ? MESSAGE_FAILED : MESSAGE_UNCONFIRMED;
 		pending.refs=job.refs;memcpy(pending.ref,job.ref,sizeof(pending.ref));if(job.delivered){pending.delivered=(1u<<job.refs)-1;}
 		message_merge(&pending);message_save(&pending);saving=false;reload();ryui_refresh();
 	}
-	if(app_ms()-checked>2000){checked=app_ms();int previous=count;reload();if(previous!=count){ryui_refresh();}}
+	if(ryui_ms()-checked>2000){checked=ryui_ms();int previous=count;reload();if(previous!=count){ryui_refresh();}}
 	if(was!=job.running){ryui_refresh();}
-	return ryui_step(dt);
+	return false;
 }
 
-void app_text(const char *utf8){
-	if(ryui_top()==root && (!strcmp(utf8,"n") || !strcmp(utf8,"N"))){open_thread(-1);return;}
-	if(job.running && ryui_top()!=root){return;}
-	ryui_text(utf8);
+static bool typed(const char *utf8){
+	if(ryui_top()!=root || (strcmp(utf8,"n") && strcmp(utf8,"N"))){return false;}
+	open_thread(-1);
+	return true;
 }
 
 int main(void){
+	ryui_translations("yamashell",NULL);
 	reload();
 	root=ryui_page(_("Messages"),true);
-	ryui_page_build(root,build_root,NULL);ryui_push(root);
-	int result=app_run(_("Messages"),"yamashell-messages");
+	ryui_page_build(root,build_root,NULL);
+	ryui_on_step(step);ryui_on_text(typed);
+	int result=ryui_run(_("Messages"),"yamashell-messages",root);
 	/* the helper goes on sending without us: what it reported so far, and the report decides */
 	if(saving){
 		modem_job_poll(&job);

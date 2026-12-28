@@ -78,6 +78,7 @@ struct server{
 	EGLDisplay egl_display;
 	EGLContext egl_context;
 	EGLSurface egl_surface;
+	bool gl_lost; /* let go with the screen off, so the kernel can turn the VC off */
 	GLuint program, quad, opaque_program;
 	GLint alpha, native, bounds, opaque_bounds, fade;
 	const char *capture;
@@ -97,12 +98,14 @@ void power_finish(struct server *s);
 void power_settings(struct server *s);
 void power_sleep(struct server *s);
 bool power_asleep(struct server *s);
+void power_rendering(struct server *s);
 /* the lock screen came up: its shorter timeout starts */
 void power_locked(struct server *s);
 bool power_key(struct server *s, uint32_t key, uint32_t state);
 bool power_touch(struct server *s, int id, int state);
 bool power_pointer(struct server *s);
 void power_proximity(struct server *s, bool near);
+void power_inhibit(struct server *s, bool on);
 void proximity_enable(struct server *s, bool on);
 void schedule_repaint(struct server *s, bool dirty);
 void surface_apply(struct surface *v);
@@ -164,6 +167,9 @@ void ui_finish(struct server *s);
 bool ui_key(struct server *s, uint32_t key, uint32_t state);
 bool ui_touch(struct server *s, int id, double x, double y, int state);
 void ui_lifecycle(struct server *s);
+bool ui_park(struct server *s);
+void ui_gl_release(struct server *s);
+bool ui_gl_restore(struct server *s);
 bool ui_draw_under(struct server *s);
 void ui_draw_over(struct server *s);
 bool ui_animating(struct server *s);
@@ -195,5 +201,7 @@ void renderer_thumb(struct surface *v, float x, float y, float w, float h, float
 void renderer_drop(struct surface *v);
 void renderer_shot(struct surface *v);
 void renderer_shot_drop(struct surface *v);
+bool renderer_release(struct server *s);
+bool renderer_restore(struct server *s);
 void renderer_finish(struct server *s);
 #endif

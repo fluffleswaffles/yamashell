@@ -8,11 +8,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
-#include "app.h"
 #include "alarms.h"
 #include "config.h"
-#include "haptics.h"
-#include "ryui.h"
+#include "libryui.h"
 
 #define LAPS 99
 #define ARG(i) ((void *)(intptr_t)(i))
@@ -43,7 +41,7 @@ static bool reload(void){
 	return true;
 }
 
-static void error(const char *body){const char *buttons[]={_("OK")};modal(_("Clock"),body,buttons,1,NULL);}
+static void error(const char *body){ryui_alert(_("Clock"),body,NULL,0,NULL);}
 
 /* load, change, save: the shell turns a one-off alarm off once it rang */
 static bool store(void){
@@ -72,6 +70,19 @@ static void summary(char *out,size_t n,time_t now){
 	else{snprintf(out,n,_("Next alarm in %1$ld d %2$ld h"),m/1440,m/60%24);}
 }
 
+static void alarm_days(int days,char *out,size_t n){
+	if(!days){snprintf(out,n,_("Once"));return;}
+	if(days==127){snprintf(out,n,_("Every day"));return;}
+	if(days==31){snprintf(out,n,_("Mon–Fri"));return;}
+	if(days==96){snprintf(out,n,_("Weekends"));return;}
+	*out=0;
+	for(int i=0;i<7;i++){
+		if(!(days&1<<i)){continue;}
+		size_t len=strlen(out);
+		snprintf(out+len,n-len,"%s%s",len ? ", " : "",ryui_weekday((i+1)%7,true));
+	}
+}
+
 static void set_int(ryui_node *n,void *data){*(int *)data=ryui_value(n);}
 
 /* the editor */
@@ -82,7 +93,7 @@ static void save_editor(ryui_node *n,void *data){
 	snprintf(a.label,sizeof(a.label),"%s",label);
 	if(edit_index>=0 && edit_index<al.count){al.list[edit_index]=a;}
 	else if(al.count<ALARM_LIMIT){al.list[al.count++]=a;}
-	if(store()){ryui_back();haptics_play(HAPTIC_CONFIRM);}
+	if(store()){ryui_back();ryui_feel(RYUI_FEEL_CONFIRM);}
 }
 
 static void delete_answer(int answer){
@@ -96,10 +107,10 @@ static void delete_answer(int answer){
 static void delete_alarm(ryui_node *n,void *data){
 	(void)n;(void)data;
 	const char *buttons[]={_("Cancel"),_("Delete")};
-	modal(_("Delete alarm?"),_("This alarm will not ring again."),buttons,2,delete_answer);
+	ryui_alert(_("Delete alarm?"),_("This alarm will not ring again."),buttons,2,delete_answer);
 }
 
-static void flip_day(ryui_node *n,void *data){(void)n;days^=1<<INT(data);haptics_play(HAPTIC_TICK);}
+static void flip_day(ryui_node *n,void *data){(void)n;days^=1<<INT(data);ryui_feel(RYUI_FEEL_TICK);}
 
 static void build_editor(ryui_node *p,void *data){
 	(void)data;char text[96];
@@ -142,7 +153,7 @@ static void toggle_alarm(ryui_node *n,void *data){
 	reload();
 	if(i<0 || i>=al.count){return;}
 	al.list[i].on=!al.list[i].on;
-	haptics_play(al.list[i].on ? HAPTIC_ON : HAPTIC_OFF);
+	ryui_feel(al.list[i].on ? RYUI_FEEL_ON : RYUI_FEEL_OFF);
 	store();
 }
 
@@ -174,17 +185,17 @@ static void start_timer(ryui_node *n,void *data){
 	(void)n;(void)data;long s=entry();
 	if(!s){return;}
 	reload();al.timer=time(NULL)+s;al.total=s;al.paused=0;store();
-	haptics_play(HAPTIC_CONFIRM);
+	ryui_feel(RYUI_FEEL_CONFIRM);
 }
 
-static void cancel_timer(ryui_node *n,void *data){(void)n;(void)data;reload();al.timer=0;al.paused=0;store();haptics_play(HAPTIC_CLICK);}
+static void cancel_timer(ryui_node *n,void *data){(void)n;(void)data;reload();al.timer=0;al.paused=0;store();ryui_feel(RYUI_FEEL_CLICK);}
 
 static void pause_timer(ryui_node *n,void *data){
 	(void)n;(void)data;
 	reload();
 	if(al.paused){al.timer=time(NULL)+al.paused;al.paused=0;}
 	else if(al.timer){long left=(long)(al.timer-time(NULL));al.paused=left>0 ? left : 1;al.timer=0;}
-	store();haptics_play(HAPTIC_CLICK);
+	store();ryui_feel(RYUI_FEEL_CLICK);
 }
 
 static void more_time(ryui_node *n,void *data){
@@ -217,7 +228,7 @@ static void build_timer(ryui_node *v){
 	char t[24],end[96];snprintf(end,sizeof(end),"%s",_("Paused"));
 	duration(t,sizeof(t),left);
 	if(al.timer){struct tm tm_;localtime_r(&al.timer,&tm_);char hm[8];strftime(hm,sizeof(hm),"%H:%M",&tm_);snprintf(end,sizeof(end),_("Ends at %s"),hm);}
-	ryui_dial(v,clampf((float)left/total,0,1),t,end);
+	ryui_dial(v,left<total ? (float)left/total : 1,t,end);
 	ryui_node *bar=ryui_buttons(v);
 	ryui_bar(bar,RYUI_CENTER);
 	ryui_on(ryui_button(bar,RYUI_I_CLOSE,_("Cancel"),RYUI_NORMAL),cancel_timer,NULL);
@@ -226,7 +237,7 @@ static void build_timer(ryui_node *v){
 }
 
 /* the stopwatch */
-static uint32_t watch_ms(void){return banked+(running ? app_ms()-started : 0);}
+static uint32_t watch_ms(void){return banked+(running ? ryui_ms()-started : 0);}
 static void stopwatch(char *out,size_t n,uint32_t ms){
 	if(ms>=3600000){snprintf(out,n,"%u:%02u:%02u",ms/3600000,ms/60000%60,ms/1000%60);}
 	else{snprintf(out,n,"%02u:%02u.%02u",ms/60000,ms/1000%60,ms/10%100);}
@@ -235,15 +246,15 @@ static void stopwatch(char *out,size_t n,uint32_t ms){
 static void start_stop(ryui_node *n,void *data){
 	(void)n;(void)data;
 	if(running){banked=watch_ms();running=false;}
-	else{started=app_ms();running=true;}
-	haptics_play(HAPTIC_CLICK);
+	else{started=ryui_ms();running=true;}
+	ryui_feel(RYUI_FEEL_CLICK);
 }
 
 static void lap_reset(ryui_node *n,void *data){
 	(void)n;(void)data;
 	if(running){if(nlaps<LAPS){laps[nlaps++]=watch_ms();}}
 	else{banked=0;nlaps=0;}
-	haptics_play(HAPTIC_TICK);
+	ryui_feel(RYUI_FEEL_TICK);
 }
 
 static void build_watch(ryui_node *v){
@@ -293,17 +304,20 @@ static bool clock_step(float dt){
 	int tab=ryui_tab_index(root);
 	if(tab==TAB_WATCH && running){ryui_refresh();return true;}
 	struct timespec now;clock_gettime(CLOCK_REALTIME,&now);
-	if(tab==TAB_TIMER && al.timer){app_wake(1000-now.tv_nsec/1000000+5);}
-	if(tab==TAB_ALARMS){app_wake((60-now.tv_sec%60)*1000-now.tv_nsec/1000000+20);}
+	if(tab==TAB_TIMER && al.timer){ryui_wake(1000-now.tv_nsec/1000000+5);}
+	if(tab==TAB_ALARMS){ryui_wake((60-now.tv_sec%60)*1000-now.tv_nsec/1000000+20);}
 	return false;
 }
 
+static void open_new(void *data){(void)data;open_editor(-1);}
+
 int main(int argc,char **argv){
+	if(ryui_api_version()<RYUI_API_VERSION){fprintf(stderr,"yamashell-clock: libryui is too old\n");return 1;}
+	ryui_translations("yamashell",NULL);
 	reload();
 	root=ryui_page(NULL,false);
 	ryui_page_build(root,build_root,NULL);ryui_page_step(root,clock_step);
 	if(argc==2){ryui_tab_show(root,!strcmp(argv[1],"timer") ? TAB_TIMER : !strcmp(argv[1],"stopwatch") ? TAB_WATCH : TAB_ALARMS);}
-	ryui_push(root);
-	if(argc==2 && !strcmp(argv[1],"new")){open_editor(-1);}
-	return app_run(_("Clock"),"yamashell-clock");
+	if(argc==2 && !strcmp(argv[1],"new")){ryui_post(open_new,NULL);}
+	return ryui_run(_("Clock"),"yamashell-clock",root);
 }

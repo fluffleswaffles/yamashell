@@ -9,4 +9,4 @@ float ry_width(void){return app_w;}
 float ry_height(void){return app_h;}
 uint32_t ry_ms(void){return app_ms();}
 void ry_picture(float x,float y,int pw,int ph,const unsigned char *px,float rad,float a){if(rad<0){bitmap(x,y,pw,ph,px,a);}else{picture(x,y,pw,ph,px,rad,a);}}
-void ry_veil(float x,float y,float w,float h,float rad,float a0,float a1){fill(x,y,w,h,rad,0,0,(a0+a1)/2);}
+void ry_veil(float x,float y,float w,float h,float rad,float a0,float a1){if(rad<=0){shade(x,y,w,h,a0,a1);}else{fill(x,y,w,h,rad,0,0,(a0+a1)/2);}}

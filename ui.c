@@ -757,6 +757,28 @@ static int menu_split(struct ui *u){
 	return split<0 ? 0 : split>screen_h ? screen_h : split;
 }
 
+static bool window(struct surface *v){return !v->parent && v->role && v->xdg && v->configured && v->mapped;}
+
+static void park(struct surface *v){
+#ifndef YAMASHELL_HOST
+	if(v->vc)
+#endif
+	{renderer_shot(v);}
+	surface_suspend(v,true);
+#ifdef YAMASHELL_HOST
+	renderer_drop(v);
+#endif
+}
+
+bool ui_park(struct server *s){
+	struct surface *v;
+	wl_list_for_each(v,&s->surfaces,link){
+		if(window(v) && wl_resource_get_version(v->role)<XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION){return false;}
+	}
+	wl_list_for_each(v,&s->surfaces,link){if(window(v) && !v->suspended){park(v);}}
+	return true;
+}
+
 void ui_lifecycle(struct server *s){
 	struct ui *u=s->ui;struct surface *v,*front;
 	if(!u){return;}
@@ -767,17 +789,8 @@ void ui_lifecycle(struct server *s){
 	u->parking=false;
 	if(u->tasks.x>.001f){return;}
 	wl_list_for_each(v,&s->surfaces,link){
-		if(v->parent || !v->role || !v->xdg || !v->configured || !v->mapped || v==front || (front && window_pid(v)==window_pid(front))){continue;}
-		if(!v->suspended && (settled || home) && wl_resource_get_version(v->role)>=XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION){
-#ifndef YAMASHELL_HOST
-			if(v->vc)
-#endif
-			{renderer_shot(v);}
-			surface_suspend(v,true);
-#ifdef YAMASHELL_HOST
-			renderer_drop(v);
-#endif
-		}
+		if(!window(v) || v==front || (front && window_pid(v)==window_pid(front))){continue;}
+		if(!v->suspended && (settled || home) && wl_resource_get_version(v->role)>=XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION){park(v);}
 		if(!v->suspended || !v->vc){continue;}
 		if((int32_t)(now-v->suspended_at)<500){u->parking=true;}else{renderer_shot_drop(v);}
 	}
@@ -927,10 +940,7 @@ static GLuint compile(GLenum type,const char *src){
 	return id;
 }
 
-void ui_init(struct server *s){
-	struct ui *u=calloc(1,sizeof(*u));
-	if(!u){return;}
-	memset(u->glyph_map,-1,sizeof(u->glyph_map));
+static bool ui_program(struct server *s,struct ui *u){
 	const char *vs="attribute vec2 pos; attribute vec2 uv; attribute vec4 col; attribute vec4 prm; uniform vec2 off; uniform vec2 px;"
 		"varying vec2 t; varying vec4 c; varying vec4 p;"
 		"void main(){vec2 q=pos+off; gl_Position=vec4(q.x*px.x-1.,1.-q.y*px.y,0.,1.); t=uv; c=col; p=prm;}";
@@ -947,12 +957,20 @@ void ui_init(struct server *s){
 	}
 
 	if(v){glDeleteShader(v);}if(f){glDeleteShader(f);}
-	if(!ok){fprintf(stderr,"yamashell: ui disabled (shader)\n");if(u->program){glDeleteProgram(u->program);}free(u);return;}
+	if(!ok){if(u->program){glDeleteProgram(u->program);u->program=0;}return false;}
 	glUseProgram(u->program);
 	u->off=glGetUniformLocation(u->program,"off");
 	u->px=glGetUniformLocation(u->program,"px");u->sc=glGetUniformLocation(u->program,"sc");
 	glUniform1i(glGetUniformLocation(u->program,"tex"),0);
 	glUseProgram(s->program);
+	return true;
+}
+
+void ui_init(struct server *s){
+	struct ui *u=calloc(1,sizeof(*u));
+	if(!u){return;}
+	memset(u->glyph_map,-1,sizeof(u->glyph_map));
+	if(!ui_program(s,u)){fprintf(stderr,"yamashell: ui disabled (shader)\n");free(u);return;}
 	fonts_load(&u->fonts);
 	ry_target(u,&u->dynamic);
 
@@ -993,6 +1011,36 @@ void ui_init(struct server *s){
 	if(glGetError()!=GL_NO_ERROR){fprintf(stderr,"yamashell: ui setup GL error\n");}
 }
 
+static void ui_gl_forget(struct ui *u){
+	for(int i=0;i<L_COUNT;i++){u->layers[i].vbo=0;u->layers[i].valid=false;}
+	u->editl.vbo=u->dynamic.vbo=u->taskl.vbo=0;
+	memset(u->pages,0,sizeof(u->pages));
+	u->program=u->atlas=u->wall=u->frost=0;
+}
+
+void ui_gl_release(struct server *s){
+	struct ui *u=s->ui;
+	if(!u){return;}
+	for(int i=0;i<L_COUNT;i++){glDeleteBuffers(1,&u->layers[i].vbo);}
+	glDeleteBuffers(1,&u->editl.vbo);glDeleteBuffers(1,&u->dynamic.vbo);glDeleteBuffers(1,&u->taskl.vbo);
+	pages_drop(u);
+	glDeleteTextures(1,&u->atlas);glDeleteTextures(1,&u->wall);glDeleteTextures(1,&u->frost);glDeleteProgram(u->program);
+	ui_gl_forget(u);
+}
+
+bool ui_gl_restore(struct server *s){
+	struct ui *u=s->ui;
+	if(!u){return true;}
+	ui_gl_forget(u);
+	if(!ui_program(s,u)){return false;}
+	set_scale(s);
+	ui_atlas_create(u);u->dirty_y0=0;u->dirty_y1=ATLAS_H;ui_atlas_upload(u);
+	wallpaper_upload(u);
+	pages_drop(u);page_ready(u,0);
+	build(u);u->dirty=true;
+	return true;
+}
+
 void ui_finish(struct server *s){
 	struct ui *u=s->ui;
 	if(!u){return;}
@@ -1013,5 +1061,6 @@ void ui_finish(struct server *s){
 	glDeleteTextures(1,&u->atlas);glDeleteTextures(1,&u->wall);glDeleteTextures(1,&u->frost);glDeleteProgram(u->program);
 	fonts_free(&u->fonts);
 	apps_free(u->apps,u->napps);
+	free(u->wall_px);free(u->frost_px);
 	free(u->pixels);free(u);s->ui=NULL;s->inset=0;
 }

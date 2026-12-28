@@ -263,12 +263,24 @@ static void frost(struct ui *u,const unsigned char *rgb){
 		r=(l+(r-l)*.8f)*.3f;g=(l+(g-l)*.8f)*.3f;bl=(l+(bl-l)*.8f)*.3f+4;
 		px[i*3]=(unsigned char)fminf(r,255);px[i*3+1]=(unsigned char)fminf(g,255);px[i*3+2]=(unsigned char)fminf(bl,255);
 	}
-	if(u->frost){glDeleteTextures(1,&u->frost);}
-	u->frost=texture(GL_LINEAR);
-	glPixelStorei(GL_UNPACK_ALIGNMENT,1);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,px);
+	free(u->frost_px);u->frost_px=px;
+	free(a);free(b);
+}
+
+void wallpaper_upload(struct ui *u){
+	if(u->frost_px){
+		if(u->frost){glDeleteTextures(1,&u->frost);}
+		u->frost=texture(GL_LINEAR);
+		glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+		glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,screen_w/4,screen_h/4,0,GL_RGB,GL_UNSIGNED_BYTE,u->frost_px);
+	}
+	if(u->wall_px){
+		if(u->wall){glDeleteTextures(1,&u->wall);}
+		u->wall=texture(GL_NEAREST);
+		glPixelStorei(GL_UNPACK_ALIGNMENT,2);
+		glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,screen_w,screen_h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,u->wall_px);
+	}
 	glPixelStorei(GL_UNPACK_ALIGNMENT,4);
-	free(a);free(b);free(px);
 }
 
 /* wallpaper: RGB565 texture */
@@ -289,12 +301,8 @@ void wallpaper(struct ui *u){
 		fprintf(stderr,"yamashell: no wallpaper %s, plain background\n",path);
 		for(int i=0;i<screen_w*screen_h;i++){px[i]=0x18e5;}
 	}
-	if(u->wall){glDeleteTextures(1,&u->wall);}
-	u->wall=texture(GL_NEAREST);
-	glPixelStorei(GL_UNPACK_ALIGNMENT,2);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,screen_w,screen_h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,px);
-	glPixelStorei(GL_UNPACK_ALIGNMENT,4);
-	free(px);
+	free(u->wall_px);u->wall_px=px;
+	wallpaper_upload(u);
 }
 
 /* drawing */

@@ -21,6 +21,7 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include "xdg-shell-client.h"
+#include "idle-inhibit-client.h"
 #include "app.h"
 
 #define ASSETS "/usr/share/yamashell/"
@@ -36,11 +37,12 @@ int app_w=512,app_h=360;
 /* 20 bytes: positions and box coords in quarter pixels, prm = half size, radius, mode*4 */
 struct vtx{int16_t x,y,u,v;uint8_t r,g,b,a;int16_t hw,hh,rad,mode;};
 struct glyph{int face,size,x,y,w,h,left,top;uint32_t cp;float adv;};
-struct tex{const unsigned char *px;GLuint id;int w,h;size_t bytes;uint32_t used;};
+struct tex{const unsigned char *px;GLuint id;int w,h;size_t bytes;uint32_t used,serial;};
 static struct{
 	struct wl_display *display;
 	struct wl_compositor *compositor;
 	struct xdg_wm_base *wm;
+	struct zwp_idle_inhibit_manager_v1 *idle;struct zwp_idle_inhibitor_v1 *awake;
 	struct wl_seat *seat;
 	struct xkb_context *xkb;
 	struct xkb_keymap *keymap;
@@ -58,7 +60,8 @@ static struct{
 	bool suspended; /* out of sight */
 	uint32_t edited,wake,stepped;
 	bool numeric,touchscreen;
-}a={.pw=640,.ph=450,.touch=-1};
+	int watch;void (*ready)(void);
+}a={.pw=640,.ph=450,.touch=-1,.watch=-1};
 /* the glyph atlas' coverage, uploaded from here */
 static unsigned char coverage[ATLAS*ATLAS];
 /* clip in physical pixels */
@@ -71,6 +74,7 @@ uint32_t app_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return
 void app_redraw(void){a.redraw=true;}
 void app_numeric(bool on){a.numeric=on;}
 void app_wake(uint32_t ms){a.wake=app_ms()+(ms ? ms : 1);}
+void app_watch(int fd,void (*ready)(void)){a.watch=fd;a.ready=ready;}
 bool app_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500 && !modal_shown();}
 bool app_modal_caret(void){a.caret=true;return a.focused && (app_ms()-a.edited)%1000<500;}
 void app_quit(void){a.quit=true;}
@@ -156,6 +160,15 @@ void fill(float x,float y,float w,float h,float rad,uint32_t top,uint32_t bottom
 	if(flat){flush();glUseProgram(a.program);}
 }
 
+void shade(float x,float y,float w,float h,float top,float bottom){
+	if(w<=0 || h<=0){return;}
+	uint8_t t[4],b[4];col(0,top,t);col(0,bottom,b);
+	x*=app_scale;y*=app_scale;w*=app_scale;h*=app_scale;
+	flush();glUseProgram(a.flat);
+	quad(x,y,w,h,-w/2,-h/2,w/2,h/2,t,b,0,0);
+	flush();glUseProgram(a.program);
+}
+
 void background(void){
 	/* the shade's gradient is linear in y, the clip's ends are enough */
 	float y0=cy0/app_scale,y1=cy1/app_scale;
@@ -184,20 +197,23 @@ static void pack565(uint16_t *d,const unsigned char *p,int w,int h){
 }
 
 /* textures for pictures and bitmaps, by their pixel pointer */
-static struct tex *texture(const unsigned char *px,int w,int h,bool rgb){
+enum{T_RGBA,T_RGB,T_565};
+static struct tex *texture(const unsigned char *px,int w,int h,int kind){
 	for(int i=0;i<a.ntex;i++){if(a.tex[i].px==px){a.tex[i].used=a.frames;return &a.tex[i];}}
-	size_t bytes=(size_t)w*h*(rgb ? 2 : 4);
+	bool rgb=kind==T_RGB;
+	size_t bytes=(size_t)w*h*(kind==T_RGBA ? 4 : 2);
 	uint16_t *packed=rgb ? malloc((((size_t)w+1)&~(size_t)1)*h*2) : NULL;
 	if(rgb && !packed){return NULL;}
 	if(rgb){pack565(packed,px,w,h);}
 	evict(bytes);
 	struct tex *t=&a.tex[a.ntex++];
-	*t=(struct tex){px,0,w,h,bytes,a.frames};a.tex_bytes+=bytes;
+	*t=(struct tex){px,0,w,h,bytes,a.frames,0};a.tex_bytes+=bytes;
 	flush();
 	glGenTextures(1,&t->id);glBindTexture(GL_TEXTURE_2D,t->id);a.bound=0;
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	if(rgb){glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,w,h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,packed);}
+	if(kind==T_565){glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,w,h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,px);}
+	else if(rgb){glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,w,h,0,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,packed);}
 	else{glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,px);}
 	free(packed);
 	return t;
@@ -216,7 +232,7 @@ void app_forget(const unsigned char *px){
 
 static void image(float x,float y,int w,int h,const unsigned char *px,bool rgb,float rad,float al){
 	if(!px || al<=0){return;}
-	struct tex *t=texture(px,w,h,rgb);
+	struct tex *t=texture(px,w,h,rgb ? T_RGB : T_RGBA);
 	if(!t){return;}
 	uint8_t c[4];col(C_WHITE,al,c);
 	bind(t->id,w,h);
@@ -225,6 +241,21 @@ static void image(float x,float y,int w,int h,const unsigned char *px,bool rgb,f
 
 void picture(float x,float y,int w,int h,const unsigned char *rgb,float rad,float al){image(x,y,w,h,rgb,true,rad*app_scale,al);}
 void bitmap(float x,float y,int w,int h,const unsigned char *rgba,float al){image(x,y,w,h,rgba,false,0,al);}
+
+void image565(float x,float y,float dw,float dh,int w,int h,const uint16_t *px,uint32_t serial){
+	const unsigned char *key=(const unsigned char *)px;
+	for(int i=0;i<a.ntex;i++){if(a.tex[i].px==key && (a.tex[i].w!=w || a.tex[i].h!=h)){app_forget(key);break;}}
+	struct tex *t=texture(key,w,h,T_565);
+	if(!t){return;}
+	if(t->serial!=serial){
+		bind(t->id,w,h);
+		if(t->serial){flush();glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGB,GL_UNSIGNED_SHORT_5_6_5,px);}
+		t->serial=serial;
+	}
+	uint8_t c[4];col(C_WHITE,1,c);
+	bind(t->id,w,h);
+	quad(roundf(x*app_scale),roundf(y*app_scale),roundf(dw*app_scale),roundf(dh*app_scale),0,0,(float)w,(float)h,c,c,0,2);
+}
 
 static uint32_t utf8(const char **p){
 	const unsigned char *s=(const unsigned char *)*p;uint32_t c=*s++;
@@ -466,9 +497,15 @@ static void capabilities(void *data,struct wl_seat *seat,uint32_t caps){
 static void seat_name(void *data,struct wl_seat *seat,const char *name){(void)data;(void)seat;(void)name;}
 static const struct wl_seat_listener seat_listener={.capabilities=capabilities,.name=seat_name};
 
+void app_awake(bool on){
+	if(on && a.idle && !a.awake){a.awake=zwp_idle_inhibit_manager_v1_create_inhibitor(a.idle,a.surface);}
+	else if(!on && a.awake){zwp_idle_inhibitor_v1_destroy(a.awake);a.awake=NULL;}
+}
+
 static void global(void *data,struct wl_registry *r,uint32_t id,const char *iface,uint32_t version){
 	(void)data;
 	if(!strcmp(iface,"wl_compositor")){a.compositor=wl_registry_bind(r,id,&wl_compositor_interface,4);}
+	else if(!strcmp(iface,"zwp_idle_inhibit_manager_v1")){a.idle=wl_registry_bind(r,id,&zwp_idle_inhibit_manager_v1_interface,1);}
 	else if(!strcmp(iface,"xdg_wm_base")){a.wm=wl_registry_bind(r,id,&xdg_wm_base_interface,version<6 ? version : 6);}
 	else if(!strcmp(iface,"wl_seat") && !a.seat){a.seat=wl_registry_bind(r,id,&wl_seat_interface,version<5 ? version : 5);wl_seat_add_listener(a.seat,&seat_listener,NULL);}
 }
@@ -567,7 +604,7 @@ int app_run(const char *title,const char *id){
 		}
 		else{
 
-			struct pollfd pending={wl_display_get_fd(a.display),POLLIN,0};
+			struct pollfd pending[2]={{wl_display_get_fd(a.display),POLLIN,0},{a.watch,POLLIN,0}};
 			while(wl_display_prepare_read(a.display)){wl_display_dispatch_pending(a.display);}
 			wl_display_flush(a.display);
 			bool blink=a.caret && a.focused;
@@ -575,9 +612,10 @@ int app_run(const char *title,const char *id){
 			if(now-a.stepped>1000){a.stepped=now;}
 			int delay=blink ? 500-(int)((now-a.edited)%500) : 1000-(int)(now-a.stepped);
 			if(a.wake){int w=(int)(a.wake-now);delay=w<=0 ? 0 : w<delay ? w : delay;}
-			int ready=poll(&pending,1,delay);
-			if(ready>0){if(wl_display_read_events(a.display)<0 || wl_display_dispatch_pending(a.display)<0){break;}}
+			int ready=poll(pending,2,delay);
+			if(ready>0 && pending[0].revents){if(wl_display_read_events(a.display)<0 || wl_display_dispatch_pending(a.display)<0){break;}}
 			else{wl_display_cancel_read(a.display);}
+			if(ready>0 && pending[1].revents){a.ready();}
 			now=app_ms();
 			bool woken=a.wake && (int)(a.wake-now)<=0;
 			/* the steps keep their second while events keep coming */
