@@ -23,5 +23,5 @@ yamashell and its apps are written in English and translated with gettext catalo
 - App names come from the `.desktop` files. Ours carry `X-GNOME-Gettext-Domain=yamashell`, so `po.py pot` puts their `Name=` in the template and the shell looks it up in this catalog. Other apps are shown with their own `Name[ru]=` / `Name[pt_BR]=` keys. The shell renames apps when the language changes, but keeps their order until it restarts.
 - `po/po.py pot` updates `yamashell.pot` from the sources. Run it after changing text.
 - `build.sh` compiles every `LANG.po` into `OUT/locale/LANG/LC_MESSAGES/yamashell.mo`, and megabuild installs them to `/usr/share/locale`.
-- `po/po.py pseudo OUT/locale` makes the test language `qps` from the template: accented text in brackets, a third longer. Set `language=qps` in `settings.conf`, or `LANGUAGE_CONF=qps` for `work/tools/ysh-regress.sh`. Plain English left on screen is not translated yet; cut text will be cut in real translations too.
-- `YAMASHELL_LOCALEDIR` points at another catalog directory (`preview.py` and the screenshot tools use the build's).
+- `po/po.py pseudo OUT/locale` makes the test language `qps` from the template: accented text in brackets, a third longer. Set `language=qps` in `settings.conf`. Plain English left on screen is not translated yet; cut text will be cut in real translations too.
+- `YAMASHELL_LOCALEDIR` points at another catalog directory (`preview.py` uses the build's).
